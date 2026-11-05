@@ -2,13 +2,23 @@
 
 ## Run (local)
 
-1. Open terminal in `backend`
-2. Activate venv
-3. Install deps: `pip install -r requirements.txt`
-4. Put secrets in `backend/.env` (see below)
-5. Run migrations: `alembic upgrade head`
-6. Start API: `uvicorn app.main:app --reload`
-7. In a second terminal (repo root), start frontend: `python .\dev_server.py`
+**One command** (from project root, venv on):
+
+```powershell
+python start_dev.py
+```
+
+That starts frontend (`http://127.0.0.1:5500`) and backend (`http://127.0.0.1:8000`). Stop both with `Ctrl+C`.
+
+First-time / after pull:
+
+1. Activate venv in project root
+2. `pip install -r backend\requirements.txt` (and root `requirements.txt` if you use it)
+3. Put secrets in `backend/.env` (see below)
+4. From `backend`: `alembic upgrade head`
+5. From project root: `python start_dev.py`
+
+You can still start the two servers separately if you prefer (frontend: `python dev_server.py`, backend: `cd backend` then `python -m uvicorn app.main:app --reload`).
 
 ## Environment (`backend/.env`)
 
