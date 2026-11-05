@@ -264,6 +264,30 @@ export function initStageNav(current, opts = {}) {
         padding: 10px 12px;
         font-size: 14px;
       }
+      .auth-password-wrap {
+        position: relative;
+        margin: 0 0 10px;
+      }
+      .auth-password-wrap .auth-input {
+        margin: 0;
+        padding-right: 88px;
+      }
+      .auth-password-toggle {
+        position: absolute;
+        top: 50%;
+        right: 8px;
+        transform: translateY(-50%);
+        border: 0;
+        background: transparent;
+        color: #9fc0ff;
+        font-size: 12px;
+        font-weight: 600;
+        cursor: pointer;
+        padding: 4px 6px;
+      }
+      .auth-password-toggle:hover {
+        color: #c7d4ff;
+      }
       .auth-submit-btn {
         border: 1px solid #4f7cff;
         border-radius: 10px;
@@ -296,6 +320,37 @@ export function initStageNav(current, opts = {}) {
         margin: 10px 0 0;
         color: #fca5a5;
         font-size: 13px;
+      }
+      .auth-otp-hint {
+        margin: 0 0 10px;
+        color: #c7d0f6;
+        font-size: 13px;
+        line-height: 1.4;
+      }
+      .auth-fields-login,
+      .auth-fields-otp {
+        display: block;
+      }
+      .auth-fields-login[hidden],
+      .auth-fields-otp[hidden] {
+        display: none !important;
+      }
+      .auth-resend-btn {
+        display: block;
+        width: 100%;
+        margin: 8px 0 0;
+        border: 1px solid #3d4d8a;
+        border-radius: 10px;
+        background: transparent;
+        color: #c7d4ff;
+        padding: 9px 12px;
+        font-size: 13px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      .auth-resend-btn:disabled {
+        opacity: 0.55;
+        cursor: default;
       }
       .stage-nav-login {
         border: 1px solid #16a34a;
@@ -555,10 +610,21 @@ export function initStageNav(current, opts = {}) {
             <h1 class="auth-modal-title">Войти</h1>
             <button type="button" class="auth-close-btn" aria-label="Закрыть">×</button>
           </header>
-          <label class="auth-label" for="authEmailInput">Email</label>
-          <input id="authEmailInput" type="email" class="auth-input" autocomplete="email" />
-          <label class="auth-label" for="authPasswordInput">Пароль</label>
-          <input id="authPasswordInput" type="password" class="auth-input" autocomplete="current-password" />
+          <div class="auth-fields-login">
+            <label class="auth-label" for="authEmailInput">Email</label>
+            <input id="authEmailInput" type="email" class="auth-input" autocomplete="email" />
+            <label class="auth-label" for="authPasswordInput">Пароль</label>
+            <div class="auth-password-wrap">
+              <input id="authPasswordInput" type="password" class="auth-input" autocomplete="current-password" />
+              <button type="button" class="auth-password-toggle" aria-label="Показать пароль">Показать</button>
+            </div>
+          </div>
+          <div class="auth-fields-otp" hidden>
+            <p class="auth-otp-hint">Мы отправили код на вашу почту. Введите его ниже.</p>
+            <label class="auth-label" for="authOtpInput">Код из письма</label>
+            <input id="authOtpInput" type="text" inputmode="numeric" maxlength="6" class="auth-input" autocomplete="one-time-code" />
+            <button type="button" class="auth-resend-btn">Отправить код ещё раз</button>
+          </div>
           <button type="button" class="auth-submit-btn">Войти</button>
           <p class="auth-register-hint">Нет аккаунта?</p>
           <button type="button" class="auth-register-btn">Перейти к регистрации</button>
@@ -585,18 +651,56 @@ export function initStageNav(current, opts = {}) {
   const authTitleEl = authModal.querySelector('.auth-modal-title');
   const authEmailInput = authModal.querySelector('#authEmailInput');
   const authPasswordInput = authModal.querySelector('#authPasswordInput');
+  const authPasswordToggle = authModal.querySelector('.auth-password-toggle');
+  const authOtpInput = authModal.querySelector('#authOtpInput');
+  const authLoginFields = authModal.querySelector('.auth-fields-login');
+  const authOtpFields = authModal.querySelector('.auth-fields-otp');
   const authSubmitBtn = authModal.querySelector('.auth-submit-btn');
   const authHintEl = authModal.querySelector('.auth-register-hint');
   const authRegisterBtn = authModal.querySelector('.auth-register-btn');
+  const authResendBtn = authModal.querySelector('.auth-resend-btn');
   const authErrorEl = authModal.querySelector('.auth-error');
+
+  authPasswordToggle?.addEventListener('click', () => {
+    if (!authPasswordInput) return;
+    const showPlain = authPasswordInput.type === 'password';
+    // LEARNING NOTE: switching input type between password and text shows/hides the value.
+    authPasswordInput.type = showPlain ? 'text' : 'password';
+    authPasswordToggle.textContent = showPlain ? 'Скрыть' : 'Показать';
+    authPasswordToggle.setAttribute(
+      'aria-label',
+      showPlain ? 'Скрыть пароль' : 'Показать пароль',
+    );
+  });
+  // LEARNING NOTE: three screens in one modal — login, register, otp.
   let authMode = 'login';
   const setAuthMode = (mode) => {
-    authMode = mode === 'register' ? 'register' : 'login';
+    if (mode === 'register') authMode = 'register';
+    else if (mode === 'otp') authMode = 'otp';
+    else authMode = 'login';
+
     const isRegister = authMode === 'register';
-    if (authTitleEl) authTitleEl.textContent = isRegister ? 'Регистрация' : 'Войти';
-    if (authSubmitBtn) authSubmitBtn.textContent = isRegister ? 'Зарегистрироваться' : 'Войти';
+    const isOtp = authMode === 'otp';
+
+    if (authLoginFields) authLoginFields.hidden = isOtp;
+    if (authOtpFields) authOtpFields.hidden = !isOtp;
+    if (authHintEl) authHintEl.hidden = isOtp;
+    if (authRegisterBtn) authRegisterBtn.hidden = isOtp;
+
+    if (authTitleEl) {
+      if (isOtp) authTitleEl.textContent = 'Подтверждение email';
+      else if (isRegister) authTitleEl.textContent = 'Регистрация';
+      else authTitleEl.textContent = 'Войти';
+    }
+    if (authSubmitBtn) {
+      if (isOtp) authSubmitBtn.textContent = 'Подтвердить код';
+      else if (isRegister) authSubmitBtn.textContent = 'Зарегистрироваться';
+      else authSubmitBtn.textContent = 'Войти';
+    }
     if (authHintEl) authHintEl.textContent = isRegister ? 'Уже есть аккаунт?' : 'Нет аккаунта?';
-    if (authRegisterBtn) authRegisterBtn.textContent = isRegister ? 'Перейти ко входу' : 'Перейти к регистрации';
+    if (authRegisterBtn) {
+      authRegisterBtn.textContent = isRegister ? 'Перейти ко входу' : 'Перейти к регистрации';
+    }
     if (authErrorEl) {
       authErrorEl.hidden = true;
       authErrorEl.textContent = '';
@@ -613,6 +717,13 @@ export function initStageNav(current, opts = {}) {
   };
   const closeAuthModal = () => {
     authModal.hidden = true;
+  };
+  const openOtpStep = (email) => {
+    if (authEmailInput && email) authEmailInput.value = email;
+    if (authOtpInput) authOtpInput.value = '';
+    setAuthMode('otp');
+    authModal.hidden = false;
+    authOtpInput?.focus();
   };
 
   const AUTH_TOKEN_KEY = 'cc_auth_token';
@@ -681,6 +792,13 @@ export function initStageNav(current, opts = {}) {
     clearStoredAuth();
     setAuthUiState(false, '');
   };
+  const readErrorPayload = async (response) => {
+    try {
+      return await response.json();
+    } catch {
+      return null;
+    }
+  };
   const handleLogin = async () => {
     const email = String(authEmailInput?.value || '').trim().toLowerCase();
     const password = String(authPasswordInput?.value || '');
@@ -700,6 +818,16 @@ export function initStageNav(current, opts = {}) {
         body: JSON.stringify({ email, password }),
       });
       if (!loginResponse.ok) {
+        const payload = await readErrorPayload(loginResponse);
+        if (loginResponse.status === 403) {
+          const detail = payload?.detail;
+          const detailCode = detail && typeof detail === 'object' ? detail.code : '';
+          if (detailCode === 'email_not_verified') {
+            openOtpStep(detail.email || email);
+            showAuthError('Подтвердите email кодом из письма.');
+            return;
+          }
+        }
         if (loginResponse.status === 401) {
           throw new Error('Неверный email или пароль.');
         }
@@ -746,24 +874,94 @@ export function initStageNav(current, opts = {}) {
           throw new Error('Email уже зарегистрирован.');
         }
         if (registerResponse.status === 422) {
-          let payload = null;
-          try {
-            payload = await registerResponse.json();
-          } catch {
-            payload = null;
-          }
+          const payload = await readErrorPayload(registerResponse);
           throw new Error(getValidationMessage(payload));
+        }
+        if (registerResponse.status === 429) {
+          throw new Error('Подождите немного и запросите код снова.');
+        }
+        if (registerResponse.status === 502) {
+          throw new Error('Не удалось отправить письмо. Попробуйте ещё раз позже.');
         }
         throw new Error(`Ошибка регистрации: HTTP ${registerResponse.status}`);
       }
-      setAuthMode('login');
       if (authPasswordInput) authPasswordInput.value = '';
-      showAuthError('Регистрация успешна. Теперь войдите.');
+      openOtpStep(email);
+      showAuthError('Код отправлен на почту.');
       if (authErrorEl) authErrorEl.hidden = false;
     } catch (error) {
       showAuthError(error instanceof Error ? error.message : 'Ошибка регистрации.');
     } finally {
       if (authSubmitBtn) authSubmitBtn.disabled = false;
+    }
+  };
+  const handleVerifyOtp = async () => {
+    const email = String(authEmailInput?.value || '').trim().toLowerCase();
+    const code = String(authOtpInput?.value || '').trim();
+    if (!email || !code) {
+      showAuthError('Введите email и код из письма.');
+      return;
+    }
+    if (authErrorEl) {
+      authErrorEl.hidden = true;
+      authErrorEl.textContent = '';
+    }
+    if (authSubmitBtn) authSubmitBtn.disabled = true;
+    try {
+      const verifyResponse = await fetch(getAuthUrl('/verify-otp'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, code }),
+      });
+      if (!verifyResponse.ok) {
+        if (verifyResponse.status === 400) {
+          throw new Error('Неверный или просроченный код.');
+        }
+        if (verifyResponse.status === 422) {
+          const payload = await readErrorPayload(verifyResponse);
+          throw new Error(getValidationMessage(payload));
+        }
+        throw new Error(`Ошибка подтверждения: HTTP ${verifyResponse.status}`);
+      }
+      const verifyData = await verifyResponse.json();
+      const token = String(verifyData?.access_token || '').trim();
+      const userEmail = String(verifyData?.email || email).trim();
+      if (!token) throw new Error('Сервер не вернул токен.');
+      setStoredAuth(token, userEmail);
+      setAuthUiState(true, userEmail);
+      if (authOtpInput) authOtpInput.value = '';
+      closeAuthModal();
+    } catch (error) {
+      showAuthError(error instanceof Error ? error.message : 'Ошибка подтверждения.');
+    } finally {
+      if (authSubmitBtn) authSubmitBtn.disabled = false;
+    }
+  };
+  const handleResendOtp = async () => {
+    const email = String(authEmailInput?.value || '').trim().toLowerCase();
+    if (!email) {
+      showAuthError('Сначала укажите email.');
+      return;
+    }
+    if (authResendBtn) authResendBtn.disabled = true;
+    try {
+      const resendResponse = await fetch(getAuthUrl('/resend-otp'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email }),
+      });
+      if (!resendResponse.ok) {
+        if (resendResponse.status === 429) {
+          throw new Error('Подождите около минуты перед повторной отправкой.');
+        }
+        throw new Error(`Не удалось отправить код: HTTP ${resendResponse.status}`);
+      }
+      showAuthError('Новый код отправлен на почту.');
+      if (authErrorEl) authErrorEl.hidden = false;
+    } catch (error) {
+      showAuthError(error instanceof Error ? error.message : 'Ошибка повторной отправки.');
+    } finally {
+      if (authResendBtn) authResendBtn.disabled = false;
     }
   };
   const bootstrapAuthUi = async () => {
@@ -788,6 +986,10 @@ export function initStageNav(current, opts = {}) {
   };
 
   authSubmitBtn?.addEventListener('click', () => {
+    if (authMode === 'otp') {
+      handleVerifyOtp();
+      return;
+    }
     if (authMode === 'register') {
       handleRegister();
       return;
@@ -802,6 +1004,14 @@ export function initStageNav(current, opts = {}) {
       }
       handleLogin();
     }
+  });
+  authOtpInput?.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') {
+      handleVerifyOtp();
+    }
+  });
+  authResendBtn?.addEventListener('click', () => {
+    handleResendOtp();
   });
   authRegisterBtn?.addEventListener('click', () => {
     setAuthMode(authMode === 'login' ? 'register' : 'login');

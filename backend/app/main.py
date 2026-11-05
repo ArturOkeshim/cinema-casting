@@ -1,4 +1,9 @@
 from datetime import timedelta, datetime, timezone
+import secrets
+import time
+import json
+from pathlib import Path
+from urllib import request
 
 from fastapi import FastAPI, HTTPException, Depends, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -6,18 +11,15 @@ from fastapi.security import OAuth2PasswordBearer
 from fastapi.staticfiles import StaticFiles
 
 from passlib.context import CryptContext
-from pathlib import Path
 from sqlalchemy import select, text
 from jose import jwt, JWTError
-import time
-import json
-from urllib import request
 from dotenv import load_dotenv
 
 from app.db import SessionLocal, engine
-from app.models import User
+from app.models import User, EmailOtp
 from app.config import settings
-from app.schemas import RegisterBody, LoginBody
+from app.schemas import RegisterBody, LoginBody, VerifyOtpBody, ResendOtpBody
+from app.mail import send_otp_email
 
 load_dotenv()
 
@@ -41,7 +43,6 @@ oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/login")
 LOGIN_ATTEMPT_LIMIT = settings.login_attempt_limit
 LOGIN_WINDOW = timedelta(minutes=settings.login_window_minutes)
 failed_login_attempts: dict[str, list[datetime]] = {}
-
 
 
 def _login_rate_key(email: str, request: Request) -> str:
@@ -75,6 +76,7 @@ def _clear_failed_logins(key: str) -> None:
 def _normalize_email(email: str) -> str:
     return email.strip().lower()
 
+
 def _create_speechmatics_rt_token(api_key: str) -> str:
     req = request.Request(
         url="https://mp.speechmatics.com/v1/api_keys?type=rt",
@@ -93,8 +95,6 @@ def _create_speechmatics_rt_token(api_key: str) -> str:
     return token
 
 
-
-
 def create_access_token(data: dict, expires_delta: timedelta | None = None) -> str:
     to_encode = data.copy()
 
@@ -107,7 +107,8 @@ def create_access_token(data: dict, expires_delta: timedelta | None = None) -> s
     encoded_jwt = jwt.encode(to_encode, settings.secret_key, algorithm=settings.algorithm)
     return encoded_jwt
 
-def get_current_user_id(token: str = Depends(oauth2_scheme))->int:
+
+def get_current_user_id(token: str = Depends(oauth2_scheme)) -> int:
     credentials_exception = HTTPException(
         status_code=401,
         detail="Could not validate credentials",
@@ -121,6 +122,57 @@ def get_current_user_id(token: str = Depends(oauth2_scheme))->int:
         return int(sub)
     except (JWTError, ValueError):
         raise credentials_exception
+
+
+def _make_otp_code() -> str:
+    # 6 digits, including leading zeros (secrets is safer than random for codes).
+    return f"{secrets.randbelow(1_000_000):06d}"
+
+
+def _issue_otp_for_user(db, user: User) -> str:
+    """Create a fresh OTP row, invalidate older unused ones, send email."""
+    now = datetime.now(timezone.utc)
+    latest = db.execute(
+        select(EmailOtp)
+        .where(EmailOtp.user_id == user.id, EmailOtp.used_at.is_(None))
+        .order_by(EmailOtp.created_at.desc())
+    ).scalars().first()
+
+    # Soft rate limit: do not spam Gmail / console.
+    if latest is not None:
+        seconds_since = (now - latest.created_at).total_seconds()
+        if seconds_since < settings.otp_resend_seconds:
+            wait_for = int(settings.otp_resend_seconds - seconds_since) + 1
+            raise HTTPException(
+                status_code=429,
+                detail=f"Wait {wait_for} seconds before requesting a new code.",
+            )
+
+    # Mark previous unused codes as used so only the newest matters.
+    unused = db.execute(
+        select(EmailOtp).where(EmailOtp.user_id == user.id, EmailOtp.used_at.is_(None))
+    ).scalars().all()
+    for row in unused:
+        row.used_at = now
+
+    code = _make_otp_code()
+    otp = EmailOtp(
+        user_id=user.id,
+        code=code,
+        expires_at=now + timedelta(minutes=settings.otp_expire_minutes),
+    )
+    db.add(otp)
+    db.commit()
+
+    try:
+        send_otp_email(user.email, code)
+    except Exception as exc:
+        raise HTTPException(
+            status_code=502,
+            detail=f"Failed to send email: {exc}",
+        ) from exc
+
+    return code
 
 
 @app.get("/health")
@@ -150,15 +202,24 @@ def register(body: RegisterBody):
         user = User(
             email=normalized_email,
             password_hash=pwd_context.hash(body.password),
+            email_verified_at=None,
         )
 
         db.add(user)
         db.commit()
         db.refresh(user)
 
-        return {"id": user.id, "email": user.email}
+        _issue_otp_for_user(db, user)
+
+        return {
+            "id": user.id,
+            "email": user.email,
+            "needs_verification": True,
+            "message": "Registration ok. Enter the code from your email.",
+        }
     finally:
         db.close()
+
 
 @app.post("/login")
 def login(body: LoginBody, request: Request):
@@ -170,20 +231,109 @@ def login(body: LoginBody, request: Request):
         user = db.execute(
             select(User).where(User.email == normalized_email)
         ).scalar_one_or_none()
-    
+
         if not user:
             _register_failed_login(rate_limit_key)
             raise HTTPException(status_code=401, detail="Invalid email or password")
-        
+
         if not pwd_context.verify(body.password, user.password_hash):
             _register_failed_login(rate_limit_key)
             raise HTTPException(status_code=401, detail="Invalid email or password")
-        
+
+        if user.email_verified_at is None:
+            # Password is correct, but email is not confirmed yet.
+            try:
+                _issue_otp_for_user(db, user)
+            except HTTPException as exc:
+                # 429 on resend is fine — still tell the client to open OTP UI.
+                if exc.status_code != 429:
+                    raise
+            raise HTTPException(
+                status_code=403,
+                detail={
+                    "code": "email_not_verified",
+                    "message": "Email is not verified. Enter the code from your email.",
+                    "email": user.email,
+                },
+            )
+
         _clear_failed_logins(rate_limit_key)
         access_token = create_access_token(data={"sub": str(user.id)})
         return {"access_token": access_token, "token_type": "bearer"}
     finally:
         db.close()
+
+
+@app.post("/verify-otp")
+def verify_otp(body: VerifyOtpBody):
+    normalized_email = _normalize_email(body.email)
+    db = SessionLocal()
+    try:
+        user = db.execute(
+            select(User).where(User.email == normalized_email)
+        ).scalar_one_or_none()
+        if not user:
+            raise HTTPException(status_code=404, detail="User not found")
+
+        if user.email_verified_at is not None:
+            access_token = create_access_token(data={"sub": str(user.id)})
+            return {
+                "ok": True,
+                "already_verified": True,
+                "access_token": access_token,
+                "token_type": "bearer",
+                "email": user.email,
+            }
+
+        now = datetime.now(timezone.utc)
+        otp = db.execute(
+            select(EmailOtp)
+            .where(
+                EmailOtp.user_id == user.id,
+                EmailOtp.used_at.is_(None),
+                EmailOtp.code == body.code,
+            )
+            .order_by(EmailOtp.created_at.desc())
+        ).scalars().first()
+
+        if not otp:
+            raise HTTPException(status_code=400, detail="Invalid code")
+        if otp.expires_at < now:
+            raise HTTPException(status_code=400, detail="Code expired")
+
+        otp.used_at = now
+        user.email_verified_at = now
+        db.commit()
+
+        access_token = create_access_token(data={"sub": str(user.id)})
+        return {
+            "ok": True,
+            "access_token": access_token,
+            "token_type": "bearer",
+            "email": user.email,
+        }
+    finally:
+        db.close()
+
+
+@app.post("/resend-otp")
+def resend_otp(body: ResendOtpBody):
+    normalized_email = _normalize_email(body.email)
+    db = SessionLocal()
+    try:
+        user = db.execute(
+            select(User).where(User.email == normalized_email)
+        ).scalar_one_or_none()
+        if not user:
+            raise HTTPException(status_code=404, detail="User not found")
+        if user.email_verified_at is not None:
+            return {"ok": True, "message": "Email already verified"}
+
+        _issue_otp_for_user(db, user)
+        return {"ok": True, "message": "Code sent"}
+    finally:
+        db.close()
+
 
 @app.get("/me")
 def me(current_user_id: int = Depends(get_current_user_id)):
@@ -192,7 +342,11 @@ def me(current_user_id: int = Depends(get_current_user_id)):
         user = db.get(User, current_user_id)
         if not user:
             raise HTTPException(status_code=404, detail="User not found")
-        return {"id": user.id, "email": user.email}
+        return {
+            "id": user.id,
+            "email": user.email,
+            "email_verified": user.email_verified_at is not None,
+        }
     finally:
         db.close()
 
@@ -201,23 +355,24 @@ def me(current_user_id: int = Depends(get_current_user_id)):
 def logout(_: int = Depends(get_current_user_id)):
     return {"ok": True, "message": "Logged out"}
 
+
 @app.get("/api/sm-token")
 def sm_token():
     api_key = settings.speechmatics_api_key
     if not api_key:
-        raise HTTPException(status_code = 500,  detail ="No speechmatics key")
+        raise HTTPException(status_code=500, detail="No speechmatics key")
     try:
-        token=_create_speechmatics_rt_token(api_key)
-    except Exception as exc:
+        token = _create_speechmatics_rt_token(api_key)
+    except Exception:
         raise HTTPException(status_code=502, detail="Failed to create speechmatics JWT token")
     ttl_seconds = settings.ttl_seconds
     return {
-                "token": token,
-                "ttl_seconds": ttl_seconds,
-                "expires_at_ms": int((time.time() + ttl_seconds) * 1000),
-            }
+        "token": token,
+        "ttl_seconds": ttl_seconds,
+        "expires_at_ms": int((time.time() + ttl_seconds) * 1000),
+    }
+
 
 # Keep API and static frontend in one ASGI app during migration.
 # Mounting at "/" must stay after API routes so /api/* handlers win first.
 app.mount("/", StaticFiles(directory=str(PROJECT_ROOT), html=True), name="frontend")
-

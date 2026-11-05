@@ -30,6 +30,11 @@ class Settings:
     vse_gpt_temperature: float = float(os.getenv("VSEGPT_TEMPERATURE") or "0.2")
     vse_gpt_max_tokens: int = _env_int("VSEGPT_MAX_TOKENS", 3000)
     app_title: str = os.getenv("APP_TITLE", "Cinema Casting")
+    # Gmail SMTP for OTP (use an App Password, not your normal Gmail password)
+    gmail_address: str = os.getenv("GMAIL_ADDRESS", "")
+    gmail_app_password: str = os.getenv("GMAIL_APP_PASSWORD", "")
+    otp_expire_minutes: int = _env_int("OTP_EXPIRE_MINUTES", 10)
+    otp_resend_seconds: int = _env_int("OTP_RESEND_SECONDS", 60)
 
 
 settings = Settings()

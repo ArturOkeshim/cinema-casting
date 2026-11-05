@@ -36,6 +36,12 @@ Optional:
 - `CORS_ALLOW_ORIGINS` (default `*` for local dev)
 - `SPEECHMATICS_API_KEY`, `TTL_SECONDS`
 - `VSEGPT_API_KEY`, `VSEGPT_BASE_URL`, `VSEGPT_MODEL`, `VSEGPT_TEMPERATURE`, `VSEGPT_MAX_TOKENS`
+- `GMAIL_ADDRESS` — Gmail, с которого шлём OTP
+- `GMAIL_APP_PASSWORD` — [пароль приложения](https://myaccount.google.com/apppasswords), не обычный пароль от почты
+- `OTP_EXPIRE_MINUTES` (default `10`)
+- `OTP_RESEND_SECONDS` (default `60`)
+
+If `GMAIL_ADDRESS` / `GMAIL_APP_PASSWORD` are empty, the API still works: the OTP is printed in the server log as `[otp-dev] email=... code=...`.
 
 Alembic reads **the same** `DATABASE_URL`. Do not put DB passwords in `alembic.ini`.
 
@@ -50,9 +56,10 @@ alembic upgrade head
 alembic current
 ```
 
-`upgrade head` creates:
+`upgrade head` creates / updates:
 
-- table `users` (email, password_hash, registration_datetime)
+- table `users` (email, password_hash, registration_datetime, email_verified_at)
+- table `email_otps` (one-time codes for email confirmation)
 - table `alembic_version` (Alembic remembers which migration ran last)
 
 You do **not** create `users` by hand with SQL.
@@ -64,9 +71,11 @@ Useful checks:
 
 ## Endpoints
 
-- `POST /register` -> create user
-- `POST /login` -> issue JWT access token
-- `GET /me` -> protected, returns current user
+- `POST /register` -> create user + send OTP (`needs_verification: true`)
+- `POST /verify-otp` -> `{ email, code }` -> mark verified + JWT
+- `POST /resend-otp` -> `{ email }` -> send a new code
+- `POST /login` -> JWT if verified; `403` + `email_not_verified` if not
+- `GET /me` -> protected, returns current user (+ `email_verified`)
 - `POST /logout` -> protected, client-side logout acknowledgment
 
 ## Frontend <-> Backend
@@ -78,10 +87,13 @@ Useful checks:
 
 ## Quick Test Checklist
 
-1. Register new email -> `200`
-2. Register same email (case-insensitive) -> `409`
-3. Login valid credentials -> `200` + `access_token`
-4. Login wrong password -> `401`
-5. `/me` without token -> `401`
-6. `/me` with token -> `200`
-7. 6th failed login inside window -> `429`
+1. Register new email -> `200` + `needs_verification`
+2. Read OTP from email or `[otp-dev]` in server log
+3. `POST /verify-otp` with code -> `200` + `access_token`
+4. Register same email -> `409`
+5. Login verified user -> `200` + `access_token`
+6. Login unverified user (correct password) -> `403` `email_not_verified`
+7. Login wrong password -> `401`
+8. `/me` without token -> `401`
+9. `/me` with token -> `200`
+10. 6th failed login inside window -> `429`
