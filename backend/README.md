@@ -60,6 +60,8 @@ alembic current
 
 - table `users` (email, password_hash, registration_datetime, email_verified_at)
 - table `email_otps` (one-time codes for email confirmation)
+- table `rehearsals` (saved sessions per user: title, session_json, storage path)
+- table `rehearsal_audio` (metadata for audio files on disk)
 - table `alembic_version` (Alembic remembers which migration ran last)
 
 You do **not** create `users` by hand with SQL.
@@ -77,6 +79,16 @@ Useful checks:
 - `POST /login` -> JWT if verified; `403` + `email_not_verified` if not
 - `GET /me` -> protected, returns current user (+ `email_verified`)
 - `POST /logout` -> protected, client-side logout acknowledgment
+- `GET /rehearsals` -> list + `limits` (3 probes, 15 min audio total by default)
+- `POST /rehearsals` -> create (multipart: `session_json`, optional `files`, `title`, `durations_json`)
+- `PUT /rehearsals/{id}` -> replace / re-save same probe
+- `DELETE /rehearsals/{id}` -> delete probe + audio files
+- `GET /rehearsals/{id}` -> one rehearsal + audio metadata
+- `GET /rehearsals/{id}/audio/{file_name}` -> download one audio file
+
+Limits (env overrides): `MAX_REHEARSALS_PER_USER=3`, `MAX_AUDIO_SECONDS_PER_USER=900`.
+
+Frontend cabinet: `account.html` («Мои пробы»). Save updates the last opened/created probe; otherwise creates a new one.
 
 ## Frontend <-> Backend
 

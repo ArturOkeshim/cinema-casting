@@ -100,9 +100,9 @@
       padding: 22px;
       border-radius: 16px;
       border: 1px solid #2d3a67;
-      background: rgba(21, 27, 49, 0.92);
+      /* Almost-opaque fill — no backdrop-filter: blur (expensive while scrolling). */
+      background: #151b31;
       box-shadow: 0 16px 40px rgba(0, 0, 0, 0.35);
-      backdrop-filter: blur(4px);
     }
 
     .card h2 {
@@ -230,7 +230,8 @@
       </ol>
     </section>
 
-    <section class="card">
+    <!-- Скрыто, пока нет записанного демо-видео. Вернуть: убрать атрибут hidden. -->
+    <section class="card" hidden>
       <h2>Демо</h2>
       <div class="demo-placeholder">
         Скоро здесь будет короткое видео с примером записи пробы.<br>

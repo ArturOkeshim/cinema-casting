@@ -8,8 +8,8 @@
   <style>
     :root {
       font-family: Inter, Segoe UI, Roboto, Arial, sans-serif;
-      /* Отступ сверху для sticky-блока реплики: под липкую панель этапов (~одна строка). Если навигация переносится на две строки — увеличь. */
-      --rehearsal-actor-sticky-top: 58px;
+      /* Шапка обычная (static) и уезжает при скролле — отдельный отступ под неё не нужен. */
+      --rehearsal-actor-sticky-top: 0px;
     }
 
     *,

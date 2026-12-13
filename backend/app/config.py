@@ -35,6 +35,12 @@ class Settings:
     gmail_app_password: str = os.getenv("GMAIL_APP_PASSWORD", "")
     otp_expire_minutes: int = _env_int("OTP_EXPIRE_MINUTES", 10)
     otp_resend_seconds: int = _env_int("OTP_RESEND_SECONDS", 60)
+    # Folder for saved rehearsal audio (default: <project>/data)
+    rehearsal_data_dir: str = os.getenv("REHEARSAL_DATA_DIR", "")
+    # Soft product limits for saved rehearsals per user
+    max_rehearsals_per_user: int = _env_int("MAX_REHEARSALS_PER_USER", 3)
+    # Total audio across ALL rehearsals of one user (seconds)
+    max_audio_seconds_per_user: int = _env_int("MAX_AUDIO_SECONDS_PER_USER", 900)
 
 
 settings = Settings()

@@ -1,25 +1,28 @@
 from datetime import timedelta, datetime, timezone
 import secrets
+import shutil
 import time
 import json
 from pathlib import Path
 from urllib import request
 
-from fastapi import FastAPI, HTTPException, Depends, Request
+from fastapi import FastAPI, HTTPException, Depends, Request, File, Form, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
 from fastapi.security import OAuth2PasswordBearer
 from fastapi.staticfiles import StaticFiles
 
 from passlib.context import CryptContext
-from sqlalchemy import select, text
+from sqlalchemy import select, text, func
 from jose import jwt, JWTError
 from dotenv import load_dotenv
 
 from app.db import SessionLocal, engine
-from app.models import User, EmailOtp
+from app.models import User, EmailOtp, Rehearsal, RehearsalAudio
 from app.config import settings
 from app.schemas import RegisterBody, LoginBody, VerifyOtpBody, ResendOtpBody
 from app.mail import send_otp_email
+from app import storage as rehearsal_storage
 
 load_dotenv()
 
@@ -122,6 +125,23 @@ def get_current_user_id(token: str = Depends(oauth2_scheme)) -> int:
         return int(sub)
     except (JWTError, ValueError):
         raise credentials_exception
+
+
+def get_verified_user(current_user_id: int = Depends(get_current_user_id)) -> User:
+    """Load the user and require a confirmed email (needed for cloud saves)."""
+    db = SessionLocal()
+    try:
+        user = db.get(User, current_user_id)
+        if not user:
+            raise HTTPException(status_code=404, detail="User not found")
+        if user.email_verified_at is None:
+            raise HTTPException(status_code=403, detail="Email is not verified")
+        # Detach basics we need after db.close by copying fields onto a simple hold.
+        # LEARNING NOTE: after db.close(), ORM objects may expire; we only use id/email below.
+        db.expunge(user)
+        return user
+    finally:
+        db.close()
 
 
 def _make_otp_code() -> str:
@@ -354,6 +374,395 @@ def me(current_user_id: int = Depends(get_current_user_id)):
 @app.post("/logout")
 def logout(_: int = Depends(get_current_user_id)):
     return {"ok": True, "message": "Logged out"}
+
+
+def _default_rehearsal_title(session_json: dict) -> str:
+    # Prefer selected role from the same keys the frontend stores in localStorage.
+    role = ""
+    if isinstance(session_json, dict):
+        role = str(session_json.get("cinemaCasting.selectedRole") or "").strip()
+    stamp = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M")
+    if role:
+        return f"{role} · {stamp}"
+    return f"Проба · {stamp}"
+
+
+def _require_verified_user_row(db, user_id: int) -> User:
+    user = db.get(User, user_id)
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    if user.email_verified_at is None:
+        raise HTTPException(status_code=403, detail="Email is not verified")
+    return user
+
+
+def _count_user_rehearsals(db, user_id: int) -> int:
+    return int(
+        db.execute(
+            select(func.count()).select_from(Rehearsal).where(Rehearsal.user_id == user_id)
+        ).scalar_one()
+    )
+
+
+def _sum_user_audio_ms(db, user_id: int, exclude_rehearsal_id: int | None = None) -> int:
+    query = (
+        select(func.coalesce(func.sum(RehearsalAudio.duration_ms), 0))
+        .join(Rehearsal, Rehearsal.id == RehearsalAudio.rehearsal_id)
+        .where(Rehearsal.user_id == user_id)
+    )
+    if exclude_rehearsal_id is not None:
+        query = query.where(Rehearsal.id != exclude_rehearsal_id)
+    return int(db.execute(query).scalar_one())
+
+
+def _parse_durations_ms(durations_json: str) -> dict[str, int]:
+    """Browser sends {clip_key: seconds}; we store milliseconds."""
+    try:
+        raw = json.loads(durations_json or "{}")
+    except json.JSONDecodeError as exc:
+        raise HTTPException(status_code=400, detail="durations_json must be JSON") from exc
+    if not isinstance(raw, dict):
+        raise HTTPException(status_code=400, detail="durations_json must be an object")
+    out: dict[str, int] = {}
+    for key, value in raw.items():
+        clip_key = rehearsal_storage.safe_clip_key(str(key))
+        if not clip_key:
+            continue
+        try:
+            seconds = float(value)
+        except (TypeError, ValueError):
+            continue
+        if seconds < 0:
+            seconds = 0
+        out[clip_key] = int(round(seconds * 1000))
+    return out
+
+
+def _incoming_audio_ms(files: list[UploadFile] | None, durations_ms: dict[str, int]) -> int:
+    total = 0
+    for upload in files or []:
+        file_name = rehearsal_storage.safe_file_name(upload.filename or "")
+        if not file_name:
+            continue
+        clip_key = file_name.rsplit(".", 1)[0]
+        if not rehearsal_storage.safe_clip_key(clip_key):
+            continue
+        total += int(durations_ms.get(clip_key, 0))
+    return total
+
+
+def _clear_rehearsal_audio_rows_and_files(db, rehearsal: Rehearsal) -> None:
+    rows = db.execute(
+        select(RehearsalAudio).where(RehearsalAudio.rehearsal_id == rehearsal.id)
+    ).scalars().all()
+    for row in rows:
+        db.delete(row)
+    folder = rehearsal_storage.data_root() / rehearsal.storage_relpath
+    if folder.is_dir():
+        for path in folder.iterdir():
+            if path.is_file():
+                path.unlink()
+
+
+async def _write_uploaded_audio(
+    db,
+    rehearsal: Rehearsal,
+    files: list[UploadFile] | None,
+    durations_ms: dict[str, int],
+) -> int:
+    folder = rehearsal_storage.rehearsal_dir(rehearsal.user_id, rehearsal.id)
+    saved = 0
+    for upload in files or []:
+        file_name = rehearsal_storage.safe_file_name(upload.filename or "")
+        if not file_name:
+            continue
+        clip_key = file_name.rsplit(".", 1)[0]
+        if not rehearsal_storage.safe_clip_key(clip_key):
+            continue
+        content = await upload.read()
+        if not content:
+            continue
+        dest = folder / file_name
+        dest.write_bytes(content)
+        mime = (upload.content_type or "application/octet-stream").strip()
+        db.add(
+            RehearsalAudio(
+                rehearsal_id=rehearsal.id,
+                clip_key=clip_key,
+                file_name=file_name,
+                mime_type=mime,
+                size_bytes=len(content),
+                duration_ms=int(durations_ms.get(clip_key, 0)),
+            )
+        )
+        saved += 1
+    return saved
+
+
+def _limits_payload(db, user_id: int) -> dict:
+    used_audio_ms = _sum_user_audio_ms(db, user_id)
+    return {
+        "max_rehearsals": settings.max_rehearsals_per_user,
+        "used_rehearsals": _count_user_rehearsals(db, user_id),
+        "max_audio_seconds": settings.max_audio_seconds_per_user,
+        "used_audio_seconds": round(used_audio_ms / 1000, 1),
+    }
+
+
+@app.get("/rehearsals")
+def list_rehearsals(current_user_id: int = Depends(get_current_user_id)):
+    db = SessionLocal()
+    try:
+        _require_verified_user_row(db, current_user_id)
+
+        rows = db.execute(
+            select(Rehearsal)
+            .where(Rehearsal.user_id == current_user_id)
+            .order_by(Rehearsal.updated_at.desc())
+        ).scalars().all()
+
+        items = []
+        for row in rows:
+            audio_rows = db.execute(
+                select(RehearsalAudio).where(RehearsalAudio.rehearsal_id == row.id)
+            ).scalars().all()
+            duration_ms = sum(int(a.duration_ms or 0) for a in audio_rows)
+            items.append(
+                {
+                    "id": row.id,
+                    "title": row.title,
+                    "created_at": row.created_at.isoformat() if row.created_at else None,
+                    "updated_at": row.updated_at.isoformat() if row.updated_at else None,
+                    "audio_count": len(audio_rows),
+                    "audio_seconds": round(duration_ms / 1000, 1),
+                }
+            )
+        return {"items": items, "limits": _limits_payload(db, current_user_id)}
+    finally:
+        db.close()
+
+
+@app.post("/rehearsals")
+async def create_rehearsal(
+    session_json: str = Form(...),
+    title: str = Form(""),
+    durations_json: str = Form("{}"),
+    files: list[UploadFile] | None = File(None),
+    current_user_id: int = Depends(get_current_user_id),
+):
+    """Create a new saved snapshot. Partial sessions are OK."""
+    db = SessionLocal()
+    try:
+        _require_verified_user_row(db, current_user_id)
+
+        if _count_user_rehearsals(db, current_user_id) >= settings.max_rehearsals_per_user:
+            raise HTTPException(
+                status_code=400,
+                detail=(
+                    f"Можно хранить не больше {settings.max_rehearsals_per_user} проб. "
+                    "Удалите одну в «Мои пробы» или пересохраните существующую."
+                ),
+            )
+
+        try:
+            flow = json.loads(session_json)
+        except json.JSONDecodeError as exc:
+            raise HTTPException(status_code=400, detail="session_json must be JSON") from exc
+        if not isinstance(flow, dict):
+            raise HTTPException(status_code=400, detail="session_json must be an object")
+
+        durations_ms = _parse_durations_ms(durations_json)
+        incoming_ms = _incoming_audio_ms(files, durations_ms)
+        already_ms = _sum_user_audio_ms(db, current_user_id)
+        max_ms = settings.max_audio_seconds_per_user * 1000
+        if already_ms + incoming_ms > max_ms:
+            raise HTTPException(
+                status_code=400,
+                detail=(
+                    f"Лимит аудио: не больше {settings.max_audio_seconds_per_user // 60} минут "
+                    "на все пробы вместе. Укоротите запись или удалите другую пробу."
+                ),
+            )
+
+        clean_title = (title or "").strip() or _default_rehearsal_title(flow)
+        rehearsal = Rehearsal(
+            user_id=current_user_id,
+            title=clean_title,
+            session_json=flow,
+            storage_relpath="",
+        )
+        db.add(rehearsal)
+        db.commit()
+        db.refresh(rehearsal)
+
+        rehearsal.storage_relpath = rehearsal_storage.relpath_for(current_user_id, rehearsal.id)
+        rehearsal.updated_at = datetime.now(timezone.utc)
+        db.add(rehearsal)
+        saved_audio = await _write_uploaded_audio(db, rehearsal, files, durations_ms)
+        db.commit()
+        db.refresh(rehearsal)
+        return {
+            "id": rehearsal.id,
+            "title": rehearsal.title,
+            "audio_count": saved_audio,
+            "updated_at": rehearsal.updated_at.isoformat() if rehearsal.updated_at else None,
+            "limits": _limits_payload(db, current_user_id),
+        }
+    finally:
+        db.close()
+
+
+@app.put("/rehearsals/{rehearsal_id}")
+async def update_rehearsal(
+    rehearsal_id: int,
+    session_json: str = Form(...),
+    title: str = Form(""),
+    durations_json: str = Form("{}"),
+    files: list[UploadFile] | None = File(None),
+    current_user_id: int = Depends(get_current_user_id),
+):
+    """Replace an existing rehearsal with a new snapshot (re-save)."""
+    db = SessionLocal()
+    try:
+        _require_verified_user_row(db, current_user_id)
+        rehearsal = db.get(Rehearsal, rehearsal_id)
+        if not rehearsal or rehearsal.user_id != current_user_id:
+            raise HTTPException(status_code=404, detail="Rehearsal not found")
+
+        try:
+            flow = json.loads(session_json)
+        except json.JSONDecodeError as exc:
+            raise HTTPException(status_code=400, detail="session_json must be JSON") from exc
+        if not isinstance(flow, dict):
+            raise HTTPException(status_code=400, detail="session_json must be an object")
+
+        durations_ms = _parse_durations_ms(durations_json)
+        incoming_ms = _incoming_audio_ms(files, durations_ms)
+        already_ms = _sum_user_audio_ms(db, current_user_id, exclude_rehearsal_id=rehearsal.id)
+        max_ms = settings.max_audio_seconds_per_user * 1000
+        if already_ms + incoming_ms > max_ms:
+            raise HTTPException(
+                status_code=400,
+                detail=(
+                    f"Лимит аудио: не больше {settings.max_audio_seconds_per_user // 60} минут "
+                    "на все пробы вместе. Укоротите запись или удалите другую пробу."
+                ),
+            )
+
+        clean_title = (title or "").strip() or rehearsal.title or _default_rehearsal_title(flow)
+        rehearsal.title = clean_title
+        rehearsal.session_json = flow
+        rehearsal.updated_at = datetime.now(timezone.utc)
+        if not rehearsal.storage_relpath:
+            rehearsal.storage_relpath = rehearsal_storage.relpath_for(current_user_id, rehearsal.id)
+
+        _clear_rehearsal_audio_rows_and_files(db, rehearsal)
+        saved_audio = await _write_uploaded_audio(db, rehearsal, files, durations_ms)
+        db.add(rehearsal)
+        db.commit()
+        db.refresh(rehearsal)
+        return {
+            "id": rehearsal.id,
+            "title": rehearsal.title,
+            "audio_count": saved_audio,
+            "updated_at": rehearsal.updated_at.isoformat() if rehearsal.updated_at else None,
+            "limits": _limits_payload(db, current_user_id),
+        }
+    finally:
+        db.close()
+
+
+@app.delete("/rehearsals/{rehearsal_id}")
+def delete_rehearsal(rehearsal_id: int, current_user_id: int = Depends(get_current_user_id)):
+    db = SessionLocal()
+    try:
+        _require_verified_user_row(db, current_user_id)
+        rehearsal = db.get(Rehearsal, rehearsal_id)
+        if not rehearsal or rehearsal.user_id != current_user_id:
+            raise HTTPException(status_code=404, detail="Rehearsal not found")
+
+        _clear_rehearsal_audio_rows_and_files(db, rehearsal)
+        folder = rehearsal_storage.data_root() / rehearsal.storage_relpath
+        db.delete(rehearsal)
+        db.commit()
+        if folder.is_dir():
+            shutil.rmtree(folder, ignore_errors=True)
+        return {"ok": True, "limits": _limits_payload(db, current_user_id)}
+    finally:
+        db.close()
+
+
+@app.get("/rehearsals/{rehearsal_id}")
+def get_rehearsal(rehearsal_id: int, current_user_id: int = Depends(get_current_user_id)):
+    db = SessionLocal()
+    try:
+        _require_verified_user_row(db, current_user_id)
+
+        rehearsal = db.get(Rehearsal, rehearsal_id)
+        if not rehearsal or rehearsal.user_id != current_user_id:
+            raise HTTPException(status_code=404, detail="Rehearsal not found")
+
+        audio_rows = db.execute(
+            select(RehearsalAudio).where(RehearsalAudio.rehearsal_id == rehearsal.id)
+        ).scalars().all()
+
+        return {
+            "id": rehearsal.id,
+            "title": rehearsal.title,
+            "session_json": rehearsal.session_json,
+            "created_at": rehearsal.created_at.isoformat() if rehearsal.created_at else None,
+            "updated_at": rehearsal.updated_at.isoformat() if rehearsal.updated_at else None,
+            "audio": [
+                {
+                    "clip_key": a.clip_key,
+                    "file_name": a.file_name,
+                    "mime_type": a.mime_type,
+                    "size_bytes": a.size_bytes,
+                    "duration_ms": a.duration_ms,
+                }
+                for a in audio_rows
+            ],
+        }
+    finally:
+        db.close()
+
+
+@app.get("/rehearsals/{rehearsal_id}/audio/{file_name}")
+def get_rehearsal_audio_file(
+    rehearsal_id: int,
+    file_name: str,
+    current_user_id: int = Depends(get_current_user_id),
+):
+    safe_name = rehearsal_storage.safe_file_name(file_name)
+    if not safe_name:
+        raise HTTPException(status_code=400, detail="Invalid file name")
+
+    db = SessionLocal()
+    try:
+        rehearsal = db.get(Rehearsal, rehearsal_id)
+        if not rehearsal or rehearsal.user_id != current_user_id:
+            raise HTTPException(status_code=404, detail="Rehearsal not found")
+
+        audio = db.execute(
+            select(RehearsalAudio).where(
+                RehearsalAudio.rehearsal_id == rehearsal.id,
+                RehearsalAudio.file_name == safe_name,
+            )
+        ).scalar_one_or_none()
+        if not audio:
+            raise HTTPException(status_code=404, detail="Audio not found")
+
+        path = rehearsal_storage.data_root() / rehearsal.storage_relpath / safe_name
+        if not path.is_file():
+            raise HTTPException(status_code=404, detail="Audio file missing on disk")
+
+        return FileResponse(
+            path=str(path),
+            media_type=audio.mime_type or "application/octet-stream",
+            filename=safe_name,
+        )
+    finally:
+        db.close()
 
 
 @app.get("/api/sm-token")

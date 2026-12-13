@@ -9,10 +9,12 @@ import {
   ROLE_KEY,
   SCRIPT_TEXT_KEY,
   REHEARSAL_CURSOR_KEY,
+  PARTNER_AUDIO_READY_KEY,
   saveScriptText,
   saveBlocks,
   saveRole,
   saveRehearsalCursor,
+  savePartnerAudioReady,
   clearAllFlowState,
 } from './flowState.js';
 import { getAllAudioClips, replaceAllAudioClips } from './audioDb.js';
@@ -23,7 +25,13 @@ const FORMAT_VERSION_ZIP = 2;
 const FORMAT_VERSION_JSON_EMBED = 1;
 const SKIP_SCRIPT_PERSIST_ONCE_KEY = 'cinemaCasting.skipScriptPersistOnce';
 
-const FLOW_KEYS = [SCRIPT_TEXT_KEY, BLOCKS_KEY, ROLE_KEY, REHEARSAL_CURSOR_KEY];
+const FLOW_KEYS = [
+  SCRIPT_TEXT_KEY,
+  BLOCKS_KEY,
+  ROLE_KEY,
+  REHEARSAL_CURSOR_KEY,
+  PARTNER_AUDIO_READY_KEY,
+];
 
 function isMobileSafari() {
   const ua = navigator.userAgent || '';
@@ -64,6 +72,152 @@ function extForBlob(blob) {
   if (t.includes('ogg')) return '.ogg';
   if (t.includes('wav')) return '.wav';
   return '.webm';
+}
+
+export const ACTIVE_REHEARSAL_ID_KEY = 'cc_active_rehearsal_id';
+
+export function getActiveRehearsalId() {
+  const raw = String(window.localStorage.getItem(ACTIVE_REHEARSAL_ID_KEY) || '').trim();
+  const n = parseInt(raw, 10);
+  return Number.isFinite(n) && n > 0 ? n : null;
+}
+
+export function setActiveRehearsalId(id) {
+  const n = parseInt(String(id), 10);
+  if (Number.isFinite(n) && n > 0) {
+    window.localStorage.setItem(ACTIVE_REHEARSAL_ID_KEY, String(n));
+    return;
+  }
+  window.localStorage.removeItem(ACTIVE_REHEARSAL_ID_KEY);
+}
+
+async function blobDurationSeconds(blob) {
+  // LEARNING NOTE: we create a temporary Audio element to read metadata.duration.
+  const url = URL.createObjectURL(blob);
+  try {
+    const audio = new Audio();
+    audio.preload = 'metadata';
+    const duration = await new Promise((resolve) => {
+      const finish = (value) => {
+        audio.removeEventListener('loadedmetadata', onMeta);
+        audio.removeEventListener('error', onErr);
+        resolve(value);
+      };
+      const onMeta = () => {
+        const d = Number(audio.duration);
+        finish(Number.isFinite(d) && d > 0 ? d : 0);
+      };
+      const onErr = () => finish(0);
+      audio.addEventListener('loadedmetadata', onMeta);
+      audio.addEventListener('error', onErr);
+      audio.src = url;
+    });
+    return duration;
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+async function readApiError(response) {
+  try {
+    const payload = await response.json();
+    const detail = payload?.detail;
+    if (typeof detail === 'string' && detail.trim()) return detail;
+    if (detail && typeof detail === 'object' && detail.message) return String(detail.message);
+  } catch {
+    /* ignore */
+  }
+  return `Ошибка сервера: HTTP ${response.status}`;
+}
+
+/**
+ * Upload current browser state (flow + any audio clips) to the backend.
+ * If rehearsalId is set — update that row; otherwise create a new one.
+ * Partial sessions are fine — we send whatever exists now.
+ */
+export async function uploadSessionToServer(apiBase, token, title = '', rehearsalId = null) {
+  const flow = await buildFlowSnapshotObject();
+  const clips = await getAllAudioClips();
+  const durations = {};
+  for (const { key, blob } of clips) {
+    durations[key] = await blobDurationSeconds(blob);
+  }
+
+  const form = new FormData();
+  form.append('session_json', JSON.stringify(flow));
+  form.append('title', title || '');
+  form.append('durations_json', JSON.stringify(durations));
+  for (const { key, blob } of clips) {
+    const fileName = `${key}${extForBlob(blob)}`;
+    form.append('files', blob, fileName);
+  }
+
+  const activeId = rehearsalId || getActiveRehearsalId();
+  const url = activeId ? `${apiBase}/rehearsals/${activeId}` : `${apiBase}/rehearsals`;
+  const method = activeId ? 'PUT' : 'POST';
+
+  const response = await fetch(url, {
+    method,
+    headers: { Authorization: `Bearer ${token}` },
+    body: form,
+  });
+  if (!response.ok) {
+    throw new Error(await readApiError(response));
+  }
+  const data = await response.json();
+  if (data?.id) setActiveRehearsalId(data.id);
+  return data;
+}
+
+export async function deleteSessionOnServer(apiBase, token, rehearsalId) {
+  const response = await fetch(`${apiBase}/rehearsals/${rehearsalId}`, {
+    method: 'DELETE',
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  if (!response.ok) {
+    throw new Error(await readApiError(response));
+  }
+  if (getActiveRehearsalId() === Number(rehearsalId)) {
+    setActiveRehearsalId(null);
+  }
+  return response.json();
+}
+
+/**
+ * Download a saved rehearsal from the server into localStorage + IndexedDB.
+ */
+export async function loadSessionFromServer(apiBase, token, rehearsalId) {
+  const detailResponse = await fetch(`${apiBase}/rehearsals/${rehearsalId}`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  if (!detailResponse.ok) {
+    throw new Error(await readApiError(detailResponse));
+  }
+  const detail = await detailResponse.json();
+  const flow = detail?.session_json && typeof detail.session_json === 'object'
+    ? detail.session_json
+    : {};
+  const audioMeta = Array.isArray(detail?.audio) ? detail.audio : [];
+  const entries = [];
+  for (const item of audioMeta) {
+    const fileName = String(item?.file_name || '').trim();
+    const clipKey = String(item?.clip_key || '').trim();
+    if (!fileName || !clipKey) continue;
+    const fileResponse = await fetch(
+      `${apiBase}/rehearsals/${rehearsalId}/audio/${encodeURIComponent(fileName)}`,
+      { headers: { Authorization: `Bearer ${token}` } },
+    );
+    if (!fileResponse.ok) {
+      console.warn('skip audio', fileName, fileResponse.status);
+      continue;
+    }
+    const buf = await fileResponse.arrayBuffer();
+    const mime = String(item?.mime_type || fileResponse.headers.get('content-type') || '');
+    entries.push({ key: clipKey, blob: new Blob([buf], { type: mime }) });
+  }
+  await applySessionPayload(flow, entries);
+  setActiveRehearsalId(rehearsalId);
+  return flow;
 }
 
 function mimeFromFilename(name) {
@@ -129,6 +283,10 @@ function applyFlowFromBackup(flow) {
     saveRehearsalCursor(Number.isFinite(n) && n >= 0 ? n : 0);
   } else {
     saveRehearsalCursor(0);
+  }
+
+  if (typeof flow[PARTNER_AUDIO_READY_KEY] === 'string') {
+    savePartnerAudioReady(flow[PARTNER_AUDIO_READY_KEY] === '1' || flow[PARTNER_AUDIO_READY_KEY] === 'true');
   }
 }
 

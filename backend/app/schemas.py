@@ -35,3 +35,10 @@ class VerifyOtpBody(BaseModel):
 
 class ResendOtpBody(BaseModel):
     email: EmailStr
+
+
+class RehearsalCreateBody(BaseModel):
+    """JSON create without files (audio can be empty — partial save is OK)."""
+
+    title: str = ""
+    session_json: dict

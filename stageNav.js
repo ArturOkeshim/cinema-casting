@@ -1,12 +1,18 @@
 import { resetAllAppData } from './resetAll.js';
-import { downloadSessionBackupZip, pickAndImportSessionBackup } from './sessionBackup.js';
+import {
+  downloadSessionBackupZip,
+  pickAndImportSessionBackup,
+  uploadSessionToServer,
+  getActiveRehearsalId,
+} from './sessionBackup.js';
 import { loadBlocks, loadRole, loadRehearsalCursor, loadPartnerAudioReady } from './flowState.js';
 import { buildSequence } from './rehearsalSequence.js';
 
 /**
  * Общая панель этапов: Сценарий → Роль → Запись → Репетиция → Итог.
  * @param {'script'|'role'|'record'|'rehearsal'|'result'} current
- * @param {{ prependTo?: ParentNode }} [opts] — например document.body, если на странице несколько <main> и одни скрываются
+ * @param {{ prependTo?: ParentNode }} [opts] — куда вставить шапку; по умолчанию document.body
+ *   (чтобы padding у main не отодвигал её от верха экрана)
  */
 export function initStageNav(current, opts = {}) {
   if (document.getElementById('stageNavBar')) return;
@@ -24,80 +30,129 @@ export function initStageNav(current, opts = {}) {
     const style = document.createElement('style');
     style.id = styleId;
     style.textContent = `
+      /* static (default) = обычный блок в потоке страницы: при скролле уезжает вверх вместе с контентом.
+         Не путать с sticky (прилипает) и fixed (всегда на экране). */
       .stage-nav-wrap {
-        position: sticky;
-        top: 0;
-        z-index: 100;
-        margin: 0 0 18px;
-        padding: 10px 0 12px;
+        position: static;
+        margin: 0 0 8px;
+        padding: 6px 0 8px;
         background: transparent;
         border-bottom: none;
-        backdrop-filter: none;
+      }
+      .stage-nav-top {
+        max-width: 1200px;
+        width: 100%;
+        margin: 0 auto 10px;
+        padding: 0 clamp(12px, 3vw, 40px);
+        display: flex;
+        justify-content: flex-end;
+        align-items: center;
+        gap: 6px;
+      }
+      .stage-nav-auth {
+        display: flex;
+        justify-content: flex-end;
+        align-items: center;
+        gap: 6px;
+        min-width: 0;
+      }
+      /* One row: stages left, action buttons right */
+      .stage-nav-main {
+        max-width: 1200px;
+        width: 100%;
+        margin: 0 auto;
+        padding: 0 clamp(12px, 3vw, 40px);
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px 16px;
+      }
+      /* Main content no longer needs a large top pad — the nav already occupies the top. */
+      main.wrap,
+      main.layout {
+        padding-top: 12px !important;
+      }
+      .stage-nav-stages {
+        display: flex;
+        justify-content: flex-start;
+        align-items: center;
+        min-width: 0;
+        flex: 1 1 auto;
+      }
+      .stage-nav-tools {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 8px;
+        flex: 0 0 auto;
       }
       .stage-nav {
         display: flex;
         flex-wrap: wrap;
         align-items: center;
-        gap: 8px;
-        max-width: 1200px;
-        margin: 0 auto;
-        justify-content: center;
+        gap: 0;
+        justify-content: flex-start;
       }
+      /* Step blocks + arrows = clear path through the flow */
       .stage-nav a {
         display: inline-block;
-        padding: 8px 14px;
-        border-radius: 999px;
+        padding: 6px 11px;
+        border-radius: 8px;
         font-size: 13px;
         font-weight: 600;
         text-decoration: none;
-        color: #b9c5f5;
-        background: #1a2240;
+        color: #9aa8d8;
+        background: rgba(26, 34, 64, 0.45);
         border: 1px solid #2a355f;
-        transition: background 0.15s, color 0.15s, border-color 0.15s;
+        transition: color 0.15s, border-color 0.15s, background 0.15s;
       }
       .stage-nav a:hover {
         color: #e7ecff;
-        border-color: #4f7cff;
-        background: #162043;
+        border-color: #46588e;
+        background: rgba(26, 34, 64, 0.75);
       }
       .stage-nav a.current {
-        background: #4f7cff;
+        color: #e7ecff;
+        background: rgba(79, 124, 255, 0.18);
         border-color: #4f7cff;
-        color: #fff;
+        box-shadow: inset 0 0 0 1px rgba(79, 124, 255, 0.25);
       }
       .stage-nav a.locked {
-        opacity: 0.45;
+        opacity: 0.4;
         cursor: not-allowed;
       }
       .stage-nav a.locked:hover {
-        color: #b9c5f5;
+        color: #9aa8d8;
         border-color: #2a355f;
-        background: #1a2240;
+        background: rgba(26, 34, 64, 0.45);
       }
-      .stage-nav-row {
-        max-width: 1200px;
-        margin: 0 auto;
-        display: flex;
-        flex-wrap: wrap;
+      .stage-nav-sep {
+        display: inline-flex;
         align-items: center;
         justify-content: center;
-        gap: 12px 20px;
-        width: 100%;
+        padding: 0 5px;
+        color: #5b6a9a;
+        font-size: 13px;
+        font-weight: 700;
+        line-height: 1;
+        user-select: none;
       }
       .stage-nav-reset {
         border: 1px solid #7f1d1d;
         border-radius: 999px;
-        padding: 7px 14px;
-        font-size: 12px;
-        font-weight: 600;
+        padding: 8px 14px;
+        font-size: 13px;
+        font-weight: 700;
         font-family: inherit;
         cursor: pointer;
-        background: rgba(127, 29, 29, 0.25);
+        background: rgba(127, 29, 29, 0.35);
         color: #fecaca;
         flex-shrink: 0;
       }
       .stage-nav-reset:hover {
-        background: rgba(127, 29, 29, 0.45);
+        background: rgba(127, 29, 29, 0.55);
         color: #fff;
       }
       .stage-nav-reset:disabled {
@@ -107,23 +162,32 @@ export function initStageNav(current, opts = {}) {
       .stage-nav-save,
       .stage-nav-load,
       .stage-nav-help {
-        border: 1px solid #3d4d8a;
+        border: 1px solid #4f7cff;
         border-radius: 999px;
-        padding: 7px 14px;
-        font-size: 12px;
-        font-weight: 600;
+        padding: 8px 14px;
+        font-size: 13px;
+        font-weight: 700;
         font-family: inherit;
         cursor: pointer;
-        background: rgba(79, 124, 255, 0.12);
-        color: #c7d4ff;
+        background: #4f7cff;
+        color: #fff;
         flex-shrink: 0;
+      }
+      .stage-nav-load,
+      .stage-nav-help {
+        background: rgba(79, 124, 255, 0.22);
+        color: #dbe4ff;
       }
       .stage-nav-save:hover,
       .stage-nav-load:hover,
       .stage-nav-help:hover {
-        background: rgba(79, 124, 255, 0.22);
-        border-color: #4f7cff;
+        background: #3b6af0;
+        border-color: #3b6af0;
         color: #fff;
+      }
+      .stage-nav-load:hover,
+      .stage-nav-help:hover {
+        background: rgba(79, 124, 255, 0.38);
       }
       .stage-nav-save:disabled,
       .stage-nav-load:disabled,
@@ -132,13 +196,13 @@ export function initStageNav(current, opts = {}) {
         cursor: not-allowed;
       }
       .stage-nav-help {
-        width: 30px;
-        height: 30px;
+        width: 36px;
+        height: 36px;
         padding: 0;
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        font-size: 15px;
+        font-size: 16px;
         font-weight: 800;
       }
       .stage-nav-help-modal {
@@ -352,94 +416,91 @@ export function initStageNav(current, opts = {}) {
         opacity: 0.55;
         cursor: default;
       }
-      .stage-nav-login {
+      .stage-nav-login,
+      .stage-nav-account {
         border: 1px solid #16a34a;
         border-radius: 999px;
-        padding: 7px 14px;
+        padding: 5px 12px;
         font-size: 12px;
         font-weight: 600;
         font-family: inherit;
         cursor: pointer;
         background: #16a34a;
         color: #ffffff;
-        flex-shrink: 0;
-        max-width: 260px;
+        flex-shrink: 1;
+        min-width: 0;
+        max-width: min(220px, 42vw);
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
+        text-decoration: none;
+        display: inline-flex;
+        align-items: center;
+      }
+      .stage-nav-account {
+        border-color: #3d4d8a;
+        background: rgba(79, 124, 255, 0.18);
+        color: #c7d4ff;
+        max-width: 120px;
+      }
+      .stage-nav-account[hidden] {
+        display: none !important;
       }
       .stage-nav-login:hover {
         background: #15803d;
         border-color: #15803d;
         color: #fff;
       }
+      .stage-nav-account:hover {
+        background: rgba(79, 124, 255, 0.28);
+        color: #fff;
+      }
       .stage-nav-mobile {
         display: none;
+        width: min(280px, 100%);
       }
       .stage-nav-mobile__arrow[hidden] {
         display: block;
         visibility: hidden;
       }
       @media (max-width: 768px) {
-        .stage-nav {
-          display: none;
-        }
         .stage-nav-wrap {
-          padding: 8px 0;
+          padding: 4px 0 6px;
+          margin-bottom: 6px;
         }
-        .stage-nav-mobile {
-          display: grid;
-          grid-template-columns: 34px 1fr 34px;
-          align-items: center;
-          gap: 6px;
-          width: auto;
-          max-width: calc(100vw - 140px);
-          flex: 1 1 auto;
-          min-width: 0;
+        .stage-nav-top {
+          margin-bottom: 8px;
+          padding: 0 10px;
         }
-        .stage-nav-mobile__arrow {
-          width: 34px;
-          height: 34px;
-          border: 1px solid #2a355f;
-          border-radius: 9px;
-          background: #1a2240;
-          color: #e7ecff;
-          font-size: 17px;
-          font-weight: 700;
-          line-height: 1;
-          cursor: pointer;
-          padding: 0;
+        .stage-nav-main {
+          padding: 0 10px;
         }
-        .stage-nav-mobile__current {
-          text-align: center;
+        main.wrap,
+        main.layout {
+          padding-top: 10px !important;
+        }
+        .stage-nav-login,
+        .stage-nav-account {
+          max-width: min(140px, 42vw);
           font-size: 12px;
-          font-weight: 700;
-          color: #e7ecff;
-          background: #1a2240;
-          border: 1px solid #2a355f;
-          border-radius: 9px;
-          padding: 8px 6px;
-          white-space: nowrap;
-          overflow: hidden;
-          text-overflow: ellipsis;
-          min-width: 0;
+          padding: 5px 10px;
         }
-        .stage-nav-row {
-          flex-wrap: nowrap;
-          justify-content: space-between;
+        .stage-nav-main {
+          padding: 0 6px;
           gap: 6px;
-          width: 100%;
-          padding-right: 6px;
+          flex-wrap: nowrap;
+        }
+        .stage-nav-tools {
+          gap: 5px;
         }
         .stage-nav-save,
         .stage-nav-load,
-        .stage-nav-login,
         .stage-nav-reset,
         .stage-nav-help {
-          width: 32px;
-          height: 32px;
+          width: 34px;
+          height: 34px;
           padding: 0;
-          border-radius: 9px;
+          border-radius: 8px;
           display: inline-flex;
           align-items: center;
           justify-content: center;
@@ -448,9 +509,8 @@ export function initStageNav(current, opts = {}) {
         }
         .stage-nav-save::before,
         .stage-nav-load::before,
-        .stage-nav-login::before,
         .stage-nav-reset::before {
-          font-size: 16px;
+          font-size: 15px;
         }
         .stage-nav-save::before {
           content: "💾";
@@ -458,14 +518,49 @@ export function initStageNav(current, opts = {}) {
         .stage-nav-load::before {
           content: "📂";
         }
-        .stage-nav-login::before {
-          content: "👤";
-        }
         .stage-nav-reset::before {
           content: "🗑";
         }
         .stage-nav-help {
-          font-size: 16px;
+          font-size: 15px;
+        }
+        /* Full stepper hides; one current step + arrows */
+        .stage-nav {
+          display: none;
+        }
+        .stage-nav-mobile {
+          display: grid;
+          grid-template-columns: 28px 1fr 28px;
+          align-items: center;
+          gap: 4px;
+          width: min(180px, 48vw);
+        }
+        .stage-nav-mobile__arrow {
+          width: 28px;
+          height: 28px;
+          border: 1px solid #2a355f;
+          border-radius: 7px;
+          background: rgba(26, 34, 64, 0.45);
+          color: #c7d0f6;
+          font-size: 14px;
+          font-weight: 700;
+          line-height: 1;
+          cursor: pointer;
+          padding: 0;
+        }
+        .stage-nav-mobile__current {
+          text-align: center;
+          font-size: 12px;
+          font-weight: 600;
+          color: #c7d0f6;
+          background: rgba(26, 34, 64, 0.45);
+          border: 1px solid #2a355f;
+          border-radius: 7px;
+          padding: 5px 4px;
+          white-space: nowrap;
+          overflow: hidden;
+          text-overflow: ellipsis;
+          min-width: 0;
         }
       }
     `;
@@ -475,8 +570,18 @@ export function initStageNav(current, opts = {}) {
   const nav = document.createElement('div');
   nav.className = 'stage-nav-wrap';
   nav.id = 'stageNavBar';
-  const row = document.createElement('div');
-  row.className = 'stage-nav-row';
+
+  const topBar = document.createElement('div');
+  topBar.className = 'stage-nav-top';
+
+  const mainRow = document.createElement('div');
+  mainRow.className = 'stage-nav-main';
+
+  const stagesRow = document.createElement('div');
+  stagesRow.className = 'stage-nav-stages';
+
+  const toolsRow = document.createElement('div');
+  toolsRow.className = 'stage-nav-tools';
 
   const inner = document.createElement('nav');
   inner.className = 'stage-nav';
@@ -509,9 +614,9 @@ export function initStageNav(current, opts = {}) {
     if (!latestRehearsalDone) return './rehearsal.html';
     return './result.html';
   };
-  const stageStates = []
+  const stageStates = [];
 
-  for (const s of stages) {
+  stages.forEach((s, index) => {
     const a = document.createElement('a');
     a.href = s.href;
     a.textContent = s.label;
@@ -544,11 +649,20 @@ export function initStageNav(current, opts = {}) {
       label: s.label,
       href: s.href,
       isLocked,
-      isCurrent: s.id === current
+      isCurrent: s.id === current,
     });
 
     inner.appendChild(a);
-  }
+
+    // Arrow between steps so the path reads as a sequence.
+    if (index < stages.length - 1) {
+      const sep = document.createElement('span');
+      sep.className = 'stage-nav-sep';
+      sep.setAttribute('aria-hidden', 'true');
+      sep.textContent = '→';
+      inner.appendChild(sep);
+    }
+  });
   
 
   /*
@@ -593,8 +707,9 @@ export function initStageNav(current, opts = {}) {
 
   mobileNav.appendChild(prevBtn);
   mobileNav.appendChild(currentLabel);
-  mobileNav.appendChild(nextBtn)
-  row.appendChild(mobileNav);
+  mobileNav.appendChild(nextBtn);
+  stagesRow.appendChild(inner);
+  stagesRow.appendChild(mobileNav);
 
   /*
   Здесь создадим кнопки для логина
@@ -739,6 +854,13 @@ export function initStageNav(current, opts = {}) {
   loginBtn.className = 'stage-nav-login';
   loginBtn.textContent = 'Войти';
 
+  const accountLink = document.createElement('a');
+  accountLink.className = 'stage-nav-account';
+  accountLink.href = './account.html';
+  accountLink.textContent = 'Мои пробы';
+  accountLink.title = 'Личный кабинет: сохранённые пробы';
+  accountLink.hidden = true;
+
   let isAuthorized = false;
   let currentEmail = '';
   const getStoredToken = () => window.localStorage.getItem(AUTH_TOKEN_KEY) || '';
@@ -755,7 +877,11 @@ export function initStageNav(current, opts = {}) {
     currentEmail = email;
     loginBtn.textContent = authorized ? `${email} · Выйти` : 'Войти';
     loginBtn.title = authorized ? 'Выйти из аккаунта' : 'Войти в аккаунт';
+    accountLink.hidden = !authorized;
+    // saveBtn is created below; updateSaveButtonHint is assigned once it exists.
+    if (typeof updateSaveButtonHint === 'function') updateSaveButtonHint();
   };
+  let updateSaveButtonHint = () => {};
   const showAuthError = (message) => {
     if (!authErrorEl) return;
     authErrorEl.hidden = false;
@@ -1027,17 +1153,51 @@ export function initStageNav(current, opts = {}) {
   const saveBtn = document.createElement('button');
   saveBtn.type = 'button';
   saveBtn.className = 'stage-nav-save';
-  saveBtn.textContent = 'Сохранить пробу';
   saveBtn.setAttribute('aria-label', 'Сохранить пробу');
-  saveBtn.title =
-    'Скачать ZIP: session.json (сценарий, блоки, роль, прогресс) и папка audio с записями';
+  updateSaveButtonHint = () => {
+    if (isAuthorized) {
+      saveBtn.textContent = 'Сохранить на сервер';
+      saveBtn.title =
+        'Сохранить текущий снимок пробы в ваш аккаунт (можно и частично готовый)';
+    } else {
+      saveBtn.textContent = 'Сохранить пробу';
+      saveBtn.title = 'Войдите, чтобы сохранить пробу в аккаунт';
+    }
+  };
+  updateSaveButtonHint();
   saveBtn.addEventListener('click', async () => {
+    if (!isAuthorized) {
+      openAuthModal();
+      return;
+    }
+    const token = getStoredToken();
+    if (!token) {
+      openAuthModal();
+      return;
+    }
     saveBtn.disabled = true;
     try {
-      await downloadSessionBackupZip();
+      const updatingId = getActiveRehearsalId();
+      const result = await uploadSessionToServer(AUTH_API_BASE, token, '', updatingId);
+      const audioCount = Number(result?.audio_count || 0);
+      const limits = result?.limits;
+      const limitsLine = limits
+        ? `\nЛимит: ${limits.used_rehearsals}/${limits.max_rehearsals} проб, ` +
+          `${limits.used_audio_seconds}/${limits.max_audio_seconds} сек аудио.`
+        : '';
+      const modeLine = updatingId ? 'Обновлена существующая проба' : 'Создана новая проба';
+      const goCabinet = window.confirm(
+        `${modeLine}${result?.title ? `: «${result.title}»` : ''}.\n` +
+          `Аудиофайлов: ${audioCount}.${limitsLine}\n\nПерейти в «Мои пробы»?`,
+      );
+      if (goCabinet) window.location.href = './account.html';
     } catch (e) {
       console.error(e);
-      window.alert('Не удалось сохранить архив. Попробуйте ещё раз.');
+      window.alert(
+        e instanceof Error
+          ? e.message
+          : 'Не удалось сохранить пробу на сервер. Проверьте вход и что backend запущен.',
+      );
     } finally {
       saveBtn.disabled = false;
     }
@@ -1048,11 +1208,11 @@ export function initStageNav(current, opts = {}) {
   loadBtn.className = 'stage-nav-load';
   loadBtn.textContent = 'Загрузить пробу';
   loadBtn.setAttribute('aria-label', 'Загрузить пробу');
-  loadBtn.title = 'Восстановить из ZIP (или старого JSON с вложенным audio). Текущие данные будут заменены.';
+  loadBtn.title = 'Подставить пробу из файла на компьютере (заменит текущие данные). Обычно удобнее «Мои пробы».';
   loadBtn.addEventListener('click', () => {
     const ok = window.confirm(
-      'Заменить текущие данные пробы содержимым файла?\n\n' +
-        'Подойдёт архив .zip (session.json + audio/) или одиночный .json из старого экспорта.'
+      'Заменить текущие данные пробы содержимым файла с компьютера?\n\n' +
+        'Чтобы вернуться к пробе из аккаунта, лучше откройте «Мои пробы» после входа.'
     );
     if (!ok) return;
     pickAndImportSessionBackup({
@@ -1094,7 +1254,7 @@ export function initStageNav(current, opts = {}) {
   helpBtn.className = 'stage-nav-help';
   helpBtn.textContent = '?';
   helpBtn.setAttribute('aria-label', 'Пояснение по кнопкам');
-  helpBtn.title = 'Как работают кнопки сохранения и загрузки';
+  helpBtn.title = 'Как работают кнопки';
 
   const helpModal = document.createElement('div');
   helpModal.className = 'stage-nav-help-modal';
@@ -1106,9 +1266,11 @@ export function initStageNav(current, opts = {}) {
         <button type="button" class="stage-nav-help-modal__close" aria-label="Закрыть окно">×</button>
       </div>
       <div class="stage-nav-help-modal__content">
-        <p><strong>Сохранить пробу:</strong> сохраняет текущие данные пробы zip-файл, чтобы продолжить позже на этом или другом устройстве.</p>
-        <p><strong>Загрузить пробу:</strong> загружает ранее сохранённый zip-файл пробы и заменяет им текущие данные.</p>
-        <p><strong>Сбросить всё:</strong> удаляет текущие данные пробы. Используйте, если хотите быстро начать заново.</p>
+        <p>Без регистрации можно спокойно репетировать прямо в браузере. Если <strong>зарегистрируетесь и войдёте</strong>, сможете сохранять пробы на сервер и возвращаться к ним позже — когда удобно.</p>
+        <p><strong>Сохранить пробу:</strong> кладёт текущую работу в ваш аккаунт (можно и незавершённую). Без входа откроется окно регистрации / входа.</p>
+        <p><strong>Мои пробы:</strong> после входа здесь список сохранённых проб — откройте любую и продолжите с того места, где остановились.</p>
+        <p><strong>Загрузить пробу:</strong> редкий случай — подставить в браузер пробу из файла на компьютере. Обычно достаточно «Мои пробы».</p>
+        <p><strong>Сбросить всё:</strong> очищает только текущую работу в этом браузере. Пробы в аккаунте не удаляет.</p>
       </div>
     </div>
   `;
@@ -1146,22 +1308,34 @@ export function initStageNav(current, opts = {}) {
   });
   
 
-  row.appendChild(inner);
-  row.appendChild(loginBtn);
-  row.appendChild(helpBtn);
-  row.appendChild(saveBtn);
-  row.appendChild(loadBtn);
-  row.appendChild(resetBtn);
-  nav.appendChild(row);
+  const authBar = document.createElement('div');
+  authBar.className = 'stage-nav-auth';
+  authBar.appendChild(accountLink);
+  authBar.appendChild(loginBtn);
+  topBar.appendChild(authBar);
+
+  toolsRow.appendChild(helpBtn);
+  toolsRow.appendChild(saveBtn);
+  toolsRow.appendChild(loadBtn);
+  toolsRow.appendChild(resetBtn);
+
+  mainRow.appendChild(stagesRow);
+  mainRow.appendChild(toolsRow);
+
+  // Account on top; one main row: stages (left) + actions (right)
+  nav.appendChild(topBar);
+  nav.appendChild(mainRow);
   nav.appendChild(helpModal);
 
   nav.classList.add('stage-nav--full')
 
-  const target = opts.prependTo ?? document.querySelector('main');
-  if (target) {
-    target.insertBefore(nav, target.firstChild);
-  } else {
+  // Mount on body by default so page padding (.wrap / .layout) does not push
+  // the whole header down from the top of the screen.
+  const target = opts.prependTo ?? document.body;
+  if (target === document.body) {
     document.body.insertBefore(nav, document.body.firstChild);
+  } else {
+    target.insertBefore(nav, target.firstChild);
   }
   document.body.appendChild(authModal);
   bootstrapAuthUi();

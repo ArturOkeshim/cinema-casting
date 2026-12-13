@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Cinema Casting — Мои пробы</title>
+  <style>
+    :root {
+      font-family: Inter, Segoe UI, Roboto, Arial, sans-serif;
+      color-scheme: dark;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background:
+        radial-gradient(1200px 700px at 20% -10%, #1d2a56 0%, transparent 55%),
+        radial-gradient(900px 700px at 110% 0%, #1f3f72 0%, transparent 45%),
+        #0b1020;
+      color: #e7ecff;
+    }
+    .wrap {
+      width: min(860px, 100%);
+      margin: 0 auto;
+      padding: 28px 16px 48px;
+    }
+    h1 {
+      margin: 0 0 8px;
+      font-size: clamp(24px, 4vw, 34px);
+    }
+    .lead {
+      margin: 0 0 22px;
+      color: #aebded;
+      line-height: 1.45;
+    }
+    .status {
+      margin: 0 0 16px;
+      color: #c7d0f6;
+      font-size: 14px;
+    }
+    .status[data-kind="error"] { color: #fca5a5; }
+    .list {
+      display: grid;
+      gap: 10px;
+    }
+    .card {
+      border: 1px solid #2d3a67;
+      border-radius: 14px;
+      background: rgba(21, 27, 49, 0.92);
+      padding: 14px 16px;
+      display: flex;
+      gap: 12px;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+    }
+    .card h2 {
+      margin: 0 0 4px;
+      font-size: 17px;
+    }
+    .meta {
+      margin: 0;
+      color: #9aa8d8;
+      font-size: 13px;
+    }
+    .btn {
+      border: 1px solid #4f7cff;
+      border-radius: 10px;
+      background: #4f7cff;
+      color: #fff;
+      padding: 9px 14px;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .btn:disabled {
+      opacity: 0.55;
+      cursor: default;
+    }
+    .btn-danger {
+      border-color: #7f1d1d;
+      background: #991b1b;
+    }
+    .actions {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .limits {
+      margin: 0 0 16px;
+      color: #9fc0ff;
+      font-size: 13px;
+    }
+    .limits[hidden] { display: none !important; }
+    .empty {
+      border: 1px dashed #3d4d8a;
+      border-radius: 14px;
+      padding: 22px 16px;
+      color: #aebded;
+      line-height: 1.45;
+    }
+    .auth-needed a { color: #9fc0ff; }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <h1>Мои пробы</h1>
+    <p class="lead">Здесь лежат пробы, сохранённые в ваш аккаунт. Можно открыть снимок на любом этапе — даже если записаны только реплики напарника. Лимит: до 3 проб и до 15 минут аудио суммарно.</p>
+    <p id="limits" class="limits" hidden></p>
+    <p id="status" class="status" hidden></p>
+    <div id="list" class="list"></div>
+  </main>
+  <script type="module" src="./account.js"></script>
+</body>
+</html>
