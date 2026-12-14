@@ -13,9 +13,9 @@ That starts frontend (`http://127.0.0.1:5500`) and backend (`http://127.0.0.1:80
 First-time / after pull:
 
 1. Activate venv in project root
-2. `pip install -r backend\requirements.txt` (and root `requirements.txt` if you use it)
+2. `pip install -r requirements.txt` (one file for frontend + backend)
 3. Put secrets in `backend/.env` (see below)
-4. From `backend`: `alembic upgrade head`
+4. From `backend`: `alembic upgrade head` (or `python upgrade_db.py`)
 5. From project root: `python start_dev.py`
 
 You can still start the two servers separately if you prefer (frontend: `python dev_server.py`, backend: `cd backend` then `python -m uvicorn app.main:app --reload`).
