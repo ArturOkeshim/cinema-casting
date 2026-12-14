@@ -14,6 +14,7 @@ We keep the secret on the server and only expose a same-origin /api/stt path.
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import hashlib
 import json
@@ -164,10 +165,109 @@ def _event_from_response(response) -> dict | None:
     return None
 
 
+def _bridge_session(api_key: str, send_event, receive_loop) -> None:
+    """
+    Shared SpeechKit bridge.
+
+    send_event(dict) — deliver one JSON event to the browser
+    receive_loop(on_start, on_stop, on_pcm, should_stop) — read browser messages
+      until the socket closes; call the callbacks for start / stop / PCM
+    """
+    host = stt_host_from_env()
+    folder_id = (os.getenv("YANDEX_FOLDER_ID") or "").strip()
+    print(f"[stt] browser connected → SpeechKit {host}")
+
+    audio_queue: queue.Queue = queue.Queue()
+    sample_rate_holder = {"hz": 16000}
+    started = False
+    stop = threading.Event()
+    grpc_call = None
+    # Keep the channel alive for the whole bridge (otherwise GC can close it).
+    grpc_channel = None
+
+    def request_iter():
+        # First message must be session options, then audio chunks until _END.
+        yield _session_options(sample_rate_holder["hz"])
+        while True:
+            item = audio_queue.get()
+            if item is _END:
+                break
+            yield stt_pb2.StreamingRequest(chunk=stt_pb2.AudioChunk(data=item))
+
+    def yandex_to_browser():
+        nonlocal grpc_call
+        try:
+            for response in grpc_call:
+                if stop.is_set():
+                    break
+                event = _event_from_response(response)
+                if event:
+                    send_event(event)
+        except Exception as exc:  # noqa: BLE001
+            if not stop.is_set():
+                print(f"[stt] gRPC stream error: {exc}")
+                try:
+                    send_event({"type": "error", "message": str(exc)})
+                except Exception:
+                    pass
+        finally:
+            stop.set()
+            try:
+                send_event({"type": "closed"})
+            except Exception:
+                pass
+
+    def begin_grpc():
+        nonlocal grpc_call, grpc_channel, started
+        if started:
+            return
+        started = True
+        metadata = [("authorization", f"Api-Key {api_key}")]
+        if folder_id:
+            metadata.append(("x-folder-id", folder_id))
+        cred = grpc.ssl_channel_credentials()
+        grpc_channel = grpc.secure_channel(host, cred)
+        stub = stt_pb2_grpc.RecognizerStub(grpc_channel)
+        print(f"[stt] RecognizeStreaming {host}, {sample_rate_holder['hz']} Hz")
+        grpc_call = stub.RecognizeStreaming(request_iter(), metadata=metadata)
+        send_event({"type": "ready", "host": host, "sampleRate": sample_rate_holder["hz"]})
+        threading.Thread(target=yandex_to_browser, daemon=True).start()
+
+    def on_start(rate: int) -> None:
+        sample_rate_holder["hz"] = rate if rate in (8000, 16000, 48000) else 16000
+        begin_grpc()
+
+    def on_stop() -> None:
+        audio_queue.put(_END)
+
+    def on_pcm(payload: bytes) -> None:
+        if started and not stop.is_set():
+            audio_queue.put(payload)
+
+    try:
+        receive_loop(on_start, on_stop, on_pcm, stop.is_set)
+    except Exception as exc:  # noqa: BLE001
+        print(f"[stt] browser socket error: {exc}")
+    finally:
+        stop.set()
+        audio_queue.put(_END)
+        if grpc_call is not None:
+            try:
+                grpc_call.cancel()
+            except Exception:
+                pass
+        if grpc_channel is not None:
+            try:
+                grpc_channel.close()
+            except Exception:
+                pass
+        print("[stt] bridge down")
+
+
 def handle_stt_upgrade(handler) -> None:
     """
+    Old HTTP-server path (dev_server.py). Prefer FastAPI WebSocket in production.
     Finish WebSocket handshake with the browser, then bridge to SpeechKit gRPC.
-    `handler` is AppHandler (BaseHTTPRequestHandler).
     """
     parsed = urlparse(handler.path)
     if parsed.path.rstrip("/") != browser_ws_path().rstrip("/"):
@@ -194,68 +294,12 @@ def handle_stt_upgrade(handler) -> None:
     handler.end_headers()
 
     client_sock = handler.connection
-    host = stt_host_from_env()
-    folder_id = (os.getenv("YANDEX_FOLDER_ID") or "").strip()
-    print(f"[stt] browser connected → SpeechKit {host}")
 
-    audio_queue: queue.Queue = queue.Queue()
-    sample_rate = 16000
-    started = False
-    stop = threading.Event()
-    grpc_call = None
-    # Keep the channel alive for the whole bridge (otherwise GC can close it).
-    grpc_channel = None
+    def send_event(payload: dict) -> None:
+        _send_json(client_sock, payload)
 
-    def request_iter():
-        # First message must be session options, then audio chunks until _END.
-        yield _session_options(sample_rate)
-        while True:
-            item = audio_queue.get()
-            if item is _END:
-                break
-            yield stt_pb2.StreamingRequest(chunk=stt_pb2.AudioChunk(data=item))
-
-    def yandex_to_browser():
-        nonlocal grpc_call
-        try:
-            for response in grpc_call:
-                if stop.is_set():
-                    break
-                event = _event_from_response(response)
-                if event:
-                    _send_json(client_sock, event)
-        except Exception as exc:  # noqa: BLE001
-            if not stop.is_set():
-                print(f"[stt] gRPC stream error: {exc}")
-                try:
-                    _send_json(client_sock, {"type": "error", "message": str(exc)})
-                except Exception:
-                    pass
-        finally:
-            stop.set()
-            try:
-                _send_json(client_sock, {"type": "closed"})
-            except Exception:
-                pass
-
-    def begin_grpc():
-        nonlocal grpc_call, grpc_channel, started
-        if started:
-            return
-        started = True
-        metadata = [("authorization", f"Api-Key {api_key}")]
-        if folder_id:
-            metadata.append(("x-folder-id", folder_id))
-        cred = grpc.ssl_channel_credentials()
-        grpc_channel = grpc.secure_channel(host, cred)
-        stub = stt_pb2_grpc.RecognizerStub(grpc_channel)
-        print(f"[stt] RecognizeStreaming {host}, {sample_rate} Hz")
-        grpc_call = stub.RecognizeStreaming(request_iter(), metadata=metadata)
-        _send_json(client_sock, {"type": "ready", "host": host, "sampleRate": sample_rate})
-        threading.Thread(target=yandex_to_browser, daemon=True).start()
-
-    try:
-        while not stop.is_set():
+    def receive_loop(on_start, on_stop, on_pcm, should_stop) -> None:
+        while not should_stop():
             opcode, payload = _recv_browser_frame(client_sock)
             if opcode == 0x8:  # close
                 break
@@ -272,30 +316,89 @@ def handle_stt_upgrade(handler) -> None:
                 msg_type = message.get("type")
                 if msg_type == "start":
                     rate = int(message.get("sampleRate") or 16000)
-                    sample_rate = rate if rate in (8000, 16000, 48000) else 16000
-                    begin_grpc()
+                    on_start(rate)
                 elif msg_type == "stop":
-                    audio_queue.put(_END)
+                    on_stop()
             elif opcode == 0x2:  # binary PCM
-                if started and not stop.is_set():
-                    audio_queue.put(payload)
-    except Exception as exc:  # noqa: BLE001
-        print(f"[stt] browser socket error: {exc}")
+                on_pcm(payload)
+
+    try:
+        _bridge_session(api_key, send_event, receive_loop)
     finally:
-        stop.set()
-        audio_queue.put(_END)
-        if grpc_call is not None:
-            try:
-                grpc_call.cancel()
-            except Exception:
-                pass
-        if grpc_channel is not None:
-            try:
-                grpc_channel.close()
-            except Exception:
-                pass
         try:
             client_sock.close()
         except Exception:
             pass
-        print("[stt] bridge down")
+
+
+async def handle_stt_websocket(websocket) -> None:
+    """
+    FastAPI / Starlette WebSocket at /api/stt.
+    Same browser protocol as the old raw-socket relay.
+    """
+    api_key = (os.getenv("YANDEX_API_KEY") or "").strip()
+    await websocket.accept()
+    if not api_key:
+        await websocket.send_json({"type": "error", "message": "YANDEX_API_KEY is not set"})
+        await websocket.close(code=1011)
+        return
+
+    loop = asyncio.get_running_loop()
+    # Browser messages land here; the bridge thread reads them (avoids asyncio deadlocks).
+    incoming: queue.Queue = queue.Queue()
+
+    async def pump_ws_to_queue() -> None:
+        try:
+            while True:
+                message = await websocket.receive()
+                if message.get("type") == "websocket.disconnect":
+                    break
+                text = message.get("text")
+                data = message.get("bytes")
+                if text is not None:
+                    incoming.put(("text", text))
+                elif data is not None:
+                    incoming.put(("bytes", data))
+        except Exception as exc:  # noqa: BLE001
+            print(f"[stt] websocket receive error: {exc}")
+        finally:
+            incoming.put(None)
+
+    pump_task = asyncio.create_task(pump_ws_to_queue())
+
+    def send_event(payload: dict) -> None:
+        # Always called from worker threads → schedule onto the asyncio loop.
+        future = asyncio.run_coroutine_threadsafe(websocket.send_json(payload), loop)
+        try:
+            future.result(timeout=15)
+        except Exception:
+            pass
+
+    def receive_loop(on_start, on_stop, on_pcm, should_stop) -> None:
+        while not should_stop():
+            item = incoming.get()
+            if item is None:
+                break
+            kind, payload = item
+            if kind == "text":
+                try:
+                    parsed = json.loads(payload)
+                except Exception:
+                    continue
+                if parsed.get("type") == "start":
+                    rate = int(parsed.get("sampleRate") or 16000)
+                    on_start(rate)
+                elif parsed.get("type") == "stop":
+                    on_stop()
+            elif kind == "bytes":
+                on_pcm(payload)
+
+    try:
+        # Bridge blocks on gRPC — keep it off the asyncio loop.
+        await asyncio.to_thread(_bridge_session, api_key, send_event, receive_loop)
+    finally:
+        pump_task.cancel()
+        try:
+            await pump_task
+        except asyncio.CancelledError:
+            pass

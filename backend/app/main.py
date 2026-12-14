@@ -1,21 +1,22 @@
 from datetime import timedelta, datetime, timezone
 import secrets
 import shutil
+import sys
 import time
 import json
 from pathlib import Path
 from urllib import request
+from urllib.parse import unquote
 
-from fastapi import FastAPI, HTTPException, Depends, Request, File, Form, UploadFile
+from fastapi import FastAPI, HTTPException, Depends, Request, File, Form, UploadFile, WebSocket
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, PlainTextResponse
 from fastapi.security import OAuth2PasswordBearer
 from fastapi.staticfiles import StaticFiles
 
 from passlib.context import CryptContext
 from sqlalchemy import select, text, func
 from jose import jwt, JWTError
-from dotenv import load_dotenv
 
 from app.db import SessionLocal, engine
 from app.models import User, EmailOtp, Rehearsal, RehearsalAudio
@@ -31,10 +32,73 @@ from app.schemas import (
 from app.mail import send_otp_email
 from app import storage as rehearsal_storage
 
-load_dotenv()
+# Project root has yandexSttRelay.py / yandex_stt/ — add it so one uvicorn process can STT.
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
+
+from yandexSttRelay import handle_stt_websocket  # noqa: E402
+from app.site_routes import router as site_router  # noqa: E402
 
 app = FastAPI()
-PROJECT_ROOT = Path(__file__).resolve().parents[2]
+app.include_router(site_router)
+
+# Do not let StaticFiles serve secrets / venv / git.
+_FORBIDDEN_PATH_SEGMENTS = frozenset({
+    ".env",
+    ".git",
+    ".svn",
+    ".hg",
+    ".ssh",
+    "venv",
+    ".venv",
+    ".backend_venv",
+    "__pycache__",
+    "logs",
+    "proto",
+    "yandex_stt",
+    "backend",
+    "deploy",
+    "data",
+})
+_FORBIDDEN_FILE_NAMES = frozenset({
+    "id_rsa",
+    "id_ecdsa",
+    "id_ed25519",
+    "credentials.json",
+    "secrets.json",
+})
+_FORBIDDEN_SUFFIXES = (".pem",)
+
+
+def _is_forbidden_static_path(raw_path: str) -> bool:
+    path_only = unquote(raw_path.split("?", 1)[0])
+    if ".." in path_only:
+        return True
+    segments = [s for s in path_only.split("/") if s]
+    for seg in segments:
+        low = seg.lower()
+        if seg in _FORBIDDEN_PATH_SEGMENTS or low in _FORBIDDEN_PATH_SEGMENTS:
+            return True
+        if seg.startswith(".env") or low.startswith(".env"):
+            return True
+        if low in _FORBIDDEN_FILE_NAMES:
+            return True
+        if any(low.endswith(sfx) for sfx in _FORBIDDEN_SUFFIXES):
+            return True
+    return False
+
+
+class SafeStaticFiles(StaticFiles):
+    async def get_response(self, path: str, scope):
+        if _is_forbidden_static_path(path):
+            return PlainTextResponse("Forbidden", status_code=403)
+        return await super().get_response(path, scope)
+
+
+@app.websocket("/api/stt")
+async def stt_socket(websocket: WebSocket):
+    await handle_stt_websocket(websocket)
 
 cors_origins = [origin.strip() for origin in settings.cors_allow_origins.split(",") if origin.strip()]
 allow_all_origins = "*" in cors_origins
@@ -885,6 +949,5 @@ def sm_token():
     }
 
 
-# Keep API and static frontend in one ASGI app during migration.
-# Mounting at "/" must stay after API routes so /api/* handlers win first.
-app.mount("/", StaticFiles(directory=str(PROJECT_ROOT), html=True), name="frontend")
+# HTML/JS/CSS from the project root. Must stay AFTER API + WebSocket routes.
+app.mount("/", SafeStaticFiles(directory=str(PROJECT_ROOT), html=True), name="frontend")

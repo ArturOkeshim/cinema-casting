@@ -1,7 +1,14 @@
 import os
+from pathlib import Path
+
 from dotenv import load_dotenv
 
-load_dotenv()
+# Root .env = Yandex / VseGPT; backend/.env = DATABASE_URL / SECRET_KEY / Gmail.
+# backend values win when the same key exists in both files.
+_BACKEND_DIR = Path(__file__).resolve().parents[1]
+_PROJECT_ROOT = _BACKEND_DIR.parent
+load_dotenv(_PROJECT_ROOT / ".env")
+load_dotenv(_BACKEND_DIR / ".env", override=True)
 
 
 def _env_int(name: str, default: int) -> int:

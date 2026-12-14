@@ -8,7 +8,7 @@
 python start_dev.py
 ```
 
-That starts frontend (`http://127.0.0.1:5500`) and backend (`http://127.0.0.1:8000`). Stop both with `Ctrl+C`.
+That starts **one** process on `http://127.0.0.1:8000` (pages + STT + auth). Stop with `Ctrl+C`.
 
 First-time / after pull:
 
@@ -16,7 +16,7 @@ First-time / after pull:
 2. `pip install -r requirements.txt` (one file for frontend + backend)
 3. Put secrets in `backend/.env` (see below)
 4. From `backend`: `alembic upgrade head` (or `python upgrade_db.py`)
-5. From project root: `python start_dev.py`
+5. From project root: `python start_dev.py` → open `http://127.0.0.1:8000`
 
 You can still start the two servers separately if you prefer (frontend: `python dev_server.py`, backend: `cd backend` then `python -m uvicorn app.main:app --reload`).
 
@@ -106,12 +106,10 @@ Frontend cabinet: `account.html` («Мои пробы»). Save updates the last 
 
 ## Frontend <-> Backend
 
-- On localhost the frontend (`:5500`) calls API at `http://127.0.0.1:8000`.
-- On the real site it uses the same origin (`/register`, `/login`, …) so nginx must proxy those paths to FastAPI.
-- Optional override: `localStorage.setItem('AUTH_API_BASE', 'http://127.0.0.1:8000')` then reload.
+One process serves HTML and API (same origin: `/login`, `/rehearsals`, `/api/stt`).
+Nginx only proxies the whole site to that one port (with WebSocket headers for `/api/stt`).
 
-- `POST /forgot-password` -> `{ email }` always `200` (sends OTP if the user exists)
-- `POST /reset-password` -> `{ email, code, new_password }` -> new password + JWT
+Optional override: `localStorage.setItem('AUTH_API_BASE', 'http://127.0.0.1:8000')` then reload.
 
 ## Quick Test Checklist
 
