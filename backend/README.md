@@ -45,16 +45,28 @@ If `GMAIL_ADDRESS` / `GMAIL_APP_PASSWORD` are empty, the API still works: the OT
 
 Alembic reads **the same** `DATABASE_URL`. Do not put DB passwords in `alembic.ini`.
 
-## Migrations on a new Postgres (laptop or server)
+## Migrations on a new Postgres (laptop, test, or prod)
 
-Postgres itself must already exist (empty database + user with rights). Then:
+**One set of migration files** in `alembic/versions/` for every environment.
+Test vs prod is **not** separate Alembic chains — only a different `DATABASE_URL`
+in that copy of the project's `backend/.env`.
+
+| Environment | Folder on server (example) | `DATABASE_URL` ends with |
+| --- | --- | --- |
+| Local laptop | your clone | `.../cinema-casting-db` |
+| Test | `/var/www/fastroles-test/backend/.env` | `.../cinema_casting_test` |
+| Prod | `/var/www/fastroles/backend/.env` | `.../cinema_casting_prod` |
+
+Postgres itself must already exist (empty database + user with rights). Then
+from **that** environment's `backend` folder:
 
 ```bash
 cd backend
-# .env already contains DATABASE_URL pointing at that database
-alembic upgrade head
-alembic current
+python upgrade_db.py
 ```
+
+(`upgrade_db.py` prints host + database name, then runs `alembic upgrade head`
+and `alembic current`. You can still call `alembic upgrade head` by hand.)
 
 `upgrade head` creates / updates:
 
@@ -73,9 +85,11 @@ Useful checks:
 
 ## Endpoints
 
-- `POST /register` -> create user + send OTP (`needs_verification: true`)
+- `POST /register` -> create user + send OTP (`needs_verification: true`). Unverified retry resends the code (not 409).
 - `POST /verify-otp` -> `{ email, code }` -> mark verified + JWT
 - `POST /resend-otp` -> `{ email }` -> send a new code
+- `POST /forgot-password` -> `{ email }` always `200`
+- `POST /reset-password` -> `{ email, code, new_password }` -> JWT
 - `POST /login` -> JWT if verified; `403` + `email_not_verified` if not
 - `GET /me` -> protected, returns current user (+ `email_verified`)
 - `POST /logout` -> protected, client-side logout acknowledgment
@@ -92,10 +106,12 @@ Frontend cabinet: `account.html` («Мои пробы»). Save updates the last 
 
 ## Frontend <-> Backend
 
-- Frontend auth requests use backend base URL `http://127.0.0.1:8000` by default.
-- Optional override in browser console:
-  - `localStorage.setItem('AUTH_API_BASE', 'http://127.0.0.1:8000')`
-  - reload page.
+- On localhost the frontend (`:5500`) calls API at `http://127.0.0.1:8000`.
+- On the real site it uses the same origin (`/register`, `/login`, …) so nginx must proxy those paths to FastAPI.
+- Optional override: `localStorage.setItem('AUTH_API_BASE', 'http://127.0.0.1:8000')` then reload.
+
+- `POST /forgot-password` -> `{ email }` always `200` (sends OTP if the user exists)
+- `POST /reset-password` -> `{ email, code, new_password }` -> new password + JWT
 
 ## Quick Test Checklist
 

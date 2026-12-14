@@ -1,3 +1,4 @@
+import { apiUrl, resolveApiBase } from './authApi.js';
 import { resetAllAppData } from './resetAll.js';
 import {
   downloadSessionBackupZip,
@@ -353,6 +354,8 @@ export function initStageNav(current, opts = {}) {
         color: #c7d4ff;
       }
       .auth-submit-btn {
+        display: block;
+        width: 100%;
         border: 1px solid #4f7cff;
         border-radius: 10px;
         background: #4f7cff;
@@ -361,6 +364,24 @@ export function initStageNav(current, opts = {}) {
         font-size: 14px;
         font-weight: 700;
         cursor: pointer;
+        white-space: normal;
+      }
+      .auth-forgot-btn {
+        display: block;
+        margin: 8px 0 0;
+        border: 0;
+        background: none;
+        padding: 0;
+        color: #9db0ff;
+        font-size: 13px;
+        font-weight: 600;
+        cursor: pointer;
+        text-decoration: underline;
+        text-underline-offset: 2px;
+      }
+      .auth-forgot-btn[hidden],
+      .auth-fields-reset[hidden] {
+        display: none !important;
       }
       .auth-register-hint {
         margin: 12px 0 6px;
@@ -368,6 +389,8 @@ export function initStageNav(current, opts = {}) {
         font-size: 13px;
       }
       .auth-register-btn {
+        display: block;
+        width: 100%;
         border: 1px solid #3d4d8a;
         border-radius: 10px;
         background: rgba(79, 124, 255, 0.12);
@@ -376,6 +399,7 @@ export function initStageNav(current, opts = {}) {
         font-size: 13px;
         font-weight: 600;
         cursor: pointer;
+        white-space: normal;
       }
       .auth-error[hidden] {
         display: none !important;
@@ -416,7 +440,21 @@ export function initStageNav(current, opts = {}) {
         opacity: 0.55;
         cursor: default;
       }
+      .stage-nav-user {
+        color: #c7d0f6;
+        font-size: 12px;
+        font-weight: 600;
+        max-width: min(220px, 34vw);
+        min-width: 0;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .stage-nav-user[hidden] {
+        display: none !important;
+      }
       .stage-nav-login,
+      .stage-nav-logout,
       .stage-nav-account {
         border: 1px solid #16a34a;
         border-radius: 999px;
@@ -427,12 +465,9 @@ export function initStageNav(current, opts = {}) {
         cursor: pointer;
         background: #16a34a;
         color: #ffffff;
-        flex-shrink: 1;
-        min-width: 0;
-        max-width: min(220px, 42vw);
+        flex-shrink: 0;
         white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
+        overflow: visible;
         text-decoration: none;
         display: inline-flex;
         align-items: center;
@@ -441,14 +476,24 @@ export function initStageNav(current, opts = {}) {
         border-color: #3d4d8a;
         background: rgba(79, 124, 255, 0.18);
         color: #c7d4ff;
-        max-width: 120px;
       }
-      .stage-nav-account[hidden] {
+      .stage-nav-logout {
+        border-color: #7f1d1d;
+        background: #991b1b;
+      }
+      .stage-nav-account[hidden],
+      .stage-nav-login[hidden],
+      .stage-nav-logout[hidden] {
         display: none !important;
       }
       .stage-nav-login:hover {
         background: #15803d;
         border-color: #15803d;
+        color: #fff;
+      }
+      .stage-nav-logout:hover {
+        background: #7f1d1d;
+        border-color: #7f1d1d;
         color: #fff;
       }
       .stage-nav-account:hover {
@@ -479,9 +524,12 @@ export function initStageNav(current, opts = {}) {
         main.layout {
           padding-top: 10px !important;
         }
+        .stage-nav-user {
+          max-width: min(120px, 28vw);
+        }
         .stage-nav-login,
+        .stage-nav-logout,
         .stage-nav-account {
-          max-width: min(140px, 42vw);
           font-size: 12px;
           padding: 5px 10px;
         }
@@ -740,6 +788,13 @@ export function initStageNav(current, opts = {}) {
             <input id="authOtpInput" type="text" inputmode="numeric" maxlength="6" class="auth-input" autocomplete="one-time-code" />
             <button type="button" class="auth-resend-btn">Отправить код ещё раз</button>
           </div>
+          <div class="auth-fields-reset" hidden>
+            <label class="auth-label" for="authNewPasswordInput">Новый пароль</label>
+            <input id="authNewPasswordInput" type="password" class="auth-input" autocomplete="new-password" />
+            <label class="auth-label" for="authNewPasswordRepeatInput">Повторите пароль</label>
+            <input id="authNewPasswordRepeatInput" type="password" class="auth-input" autocomplete="new-password" />
+          </div>
+          <button type="button" class="auth-forgot-btn">Забыли пароль?</button>
           <button type="button" class="auth-submit-btn">Войти</button>
           <p class="auth-register-hint">Нет аккаунта?</p>
           <button type="button" class="auth-register-btn">Перейти к регистрации</button>
@@ -774,6 +829,11 @@ export function initStageNav(current, opts = {}) {
   const authHintEl = authModal.querySelector('.auth-register-hint');
   const authRegisterBtn = authModal.querySelector('.auth-register-btn');
   const authResendBtn = authModal.querySelector('.auth-resend-btn');
+  const authForgotBtn = authModal.querySelector('.auth-forgot-btn');
+  const authResetFields = authModal.querySelector('.auth-fields-reset');
+  const authNewPasswordInput = authModal.querySelector('#authNewPasswordInput');
+  const authNewPasswordRepeatInput = authModal.querySelector('#authNewPasswordRepeatInput');
+  const authPasswordWrap = authModal.querySelector('.auth-password-wrap');
   const authErrorEl = authModal.querySelector('.auth-error');
 
   authPasswordToggle?.addEventListener('click', () => {
@@ -792,29 +852,54 @@ export function initStageNav(current, opts = {}) {
   const setAuthMode = (mode) => {
     if (mode === 'register') authMode = 'register';
     else if (mode === 'otp') authMode = 'otp';
+    else if (mode === 'forgot') authMode = 'forgot';
+    else if (mode === 'reset') authMode = 'reset';
     else authMode = 'login';
 
     const isRegister = authMode === 'register';
     const isOtp = authMode === 'otp';
+    const isForgot = authMode === 'forgot';
+    const isReset = authMode === 'reset';
 
-    if (authLoginFields) authLoginFields.hidden = isOtp;
-    if (authOtpFields) authOtpFields.hidden = !isOtp;
-    if (authHintEl) authHintEl.hidden = isOtp;
-    if (authRegisterBtn) authRegisterBtn.hidden = isOtp;
+    if (authLoginFields) authLoginFields.hidden = isOtp || isReset;
+    if (authOtpFields) authOtpFields.hidden = !(isOtp || isReset);
+    if (authResetFields) authResetFields.hidden = !isReset;
+    if (authPasswordWrap) authPasswordWrap.hidden = isForgot;
+    const passwordLabel = authModal.querySelector('label[for="authPasswordInput"]');
+    if (passwordLabel) passwordLabel.hidden = isForgot;
+    if (authHintEl) authHintEl.hidden = isOtp || isReset;
+    if (authRegisterBtn) authRegisterBtn.hidden = isOtp || isReset;
+    if (authForgotBtn) authForgotBtn.hidden = authMode !== 'login';
+    const otpHint = authModal.querySelector('.auth-otp-hint');
+    if (otpHint) {
+      otpHint.textContent = isReset
+        ? 'Мы отправили код на почту. Введите его и задайте новый пароль.'
+        : 'Мы отправили код на вашу почту. Введите его ниже.';
+    }
 
     if (authTitleEl) {
-      if (isOtp) authTitleEl.textContent = 'Подтверждение email';
+      if (isReset) authTitleEl.textContent = 'Новый пароль';
+      else if (isForgot) authTitleEl.textContent = 'Сброс пароля';
+      else if (isOtp) authTitleEl.textContent = 'Подтверждение email';
       else if (isRegister) authTitleEl.textContent = 'Регистрация';
       else authTitleEl.textContent = 'Войти';
     }
     if (authSubmitBtn) {
-      if (isOtp) authSubmitBtn.textContent = 'Подтвердить код';
+      if (isReset) authSubmitBtn.textContent = 'Сохранить пароль';
+      else if (isForgot) authSubmitBtn.textContent = 'Отправить код';
+      else if (isOtp) authSubmitBtn.textContent = 'Подтвердить код';
       else if (isRegister) authSubmitBtn.textContent = 'Зарегистрироваться';
       else authSubmitBtn.textContent = 'Войти';
     }
-    if (authHintEl) authHintEl.textContent = isRegister ? 'Уже есть аккаунт?' : 'Нет аккаунта?';
+    if (authHintEl) {
+      if (isForgot) authHintEl.textContent = 'Вспомнили пароль?';
+      else if (isRegister) authHintEl.textContent = 'Уже есть аккаунт?';
+      else authHintEl.textContent = 'Нет аккаунта?';
+    }
     if (authRegisterBtn) {
-      authRegisterBtn.textContent = isRegister ? 'Перейти ко входу' : 'Перейти к регистрации';
+      if (isForgot) authRegisterBtn.textContent = 'Вернуться ко входу';
+      else if (isRegister) authRegisterBtn.textContent = 'Перейти ко входу';
+      else authRegisterBtn.textContent = 'Перейти к регистрации';
     }
     if (authErrorEl) {
       authErrorEl.hidden = true;
@@ -843,16 +928,24 @@ export function initStageNav(current, opts = {}) {
 
   const AUTH_TOKEN_KEY = 'cc_auth_token';
   const AUTH_EMAIL_KEY = 'cc_auth_email';
-  const AUTH_API_BASE_STORAGE_KEY = 'AUTH_API_BASE';
-  const DEFAULT_API_BASE = 'http://127.0.0.1:8000';
-  const storedApiBase = String(window.localStorage.getItem(AUTH_API_BASE_STORAGE_KEY) || '').trim();
-  const AUTH_API_BASE = storedApiBase || DEFAULT_API_BASE;
-  const getAuthUrl = (path) => `${AUTH_API_BASE}${path}`;
+  const AUTH_API_BASE = resolveApiBase();
+  const getAuthUrl = (path) => apiUrl(path);
 
   const loginBtn = document.createElement('button');
   loginBtn.type = 'button';
   loginBtn.className = 'stage-nav-login';
   loginBtn.textContent = 'Войти';
+
+  const userEmailEl = document.createElement('span');
+  userEmailEl.className = 'stage-nav-user';
+  userEmailEl.hidden = true;
+
+  const logoutBtn = document.createElement('button');
+  logoutBtn.type = 'button';
+  logoutBtn.className = 'stage-nav-logout';
+  logoutBtn.textContent = 'Выйти';
+  logoutBtn.title = 'Выйти из аккаунта';
+  logoutBtn.hidden = true;
 
   const accountLink = document.createElement('a');
   accountLink.className = 'stage-nav-account';
@@ -875,11 +968,17 @@ export function initStageNav(current, opts = {}) {
   const setAuthUiState = (authorized, email = '') => {
     isAuthorized = authorized;
     currentEmail = email;
-    loginBtn.textContent = authorized ? `${email} · Выйти` : 'Войти';
-    loginBtn.title = authorized ? 'Выйти из аккаунта' : 'Войти в аккаунт';
+    loginBtn.hidden = authorized;
+    logoutBtn.hidden = !authorized;
+    userEmailEl.hidden = !authorized;
+    userEmailEl.textContent = email;
+    userEmailEl.title = email;
     accountLink.hidden = !authorized;
     // saveBtn is created below; updateSaveButtonHint is assigned once it exists.
     if (typeof updateSaveButtonHint === 'function') updateSaveButtonHint();
+    window.dispatchEvent(
+      new CustomEvent('cc-auth-change', { detail: { authorized, email } }),
+    );
   };
   let updateSaveButtonHint = () => {};
   const showAuthError = (message) => {
@@ -997,7 +1096,8 @@ export function initStageNav(current, opts = {}) {
       });
       if (!registerResponse.ok) {
         if (registerResponse.status === 409) {
-          throw new Error('Email уже зарегистрирован.');
+          setAuthMode('login');
+          throw new Error('Этот email уже зарегистрирован. Войдите или нажмите «Забыли пароль?».');
         }
         if (registerResponse.status === 422) {
           const payload = await readErrorPayload(registerResponse);
@@ -1011,9 +1111,14 @@ export function initStageNav(current, opts = {}) {
         }
         throw new Error(`Ошибка регистрации: HTTP ${registerResponse.status}`);
       }
+      const registerData = await registerResponse.json().catch(() => ({}));
       if (authPasswordInput) authPasswordInput.value = '';
       openOtpStep(email);
-      showAuthError('Код отправлен на почту.');
+      if (registerData?.email_send_failed) {
+        showAuthError('Письмо не отправилось. Нажмите «Отправить код ещё раз».');
+      } else {
+        showAuthError(registerData?.message || 'Код отправлен на почту.');
+      }
       if (authErrorEl) authErrorEl.hidden = false;
     } catch (error) {
       showAuthError(error instanceof Error ? error.message : 'Ошибка регистрации.');
@@ -1063,6 +1168,81 @@ export function initStageNav(current, opts = {}) {
       if (authSubmitBtn) authSubmitBtn.disabled = false;
     }
   };
+  const handleForgotPassword = async () => {
+    const email = String(authEmailInput?.value || '').trim().toLowerCase();
+    if (!email) {
+      showAuthError('Введите email.');
+      return;
+    }
+    if (authSubmitBtn) authSubmitBtn.disabled = true;
+    try {
+      const response = await fetch(getAuthUrl('/forgot-password'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email }),
+      });
+      if (!response.ok && response.status !== 429) {
+        throw new Error(`Не удалось отправить код: HTTP ${response.status}`);
+      }
+      if (authOtpInput) authOtpInput.value = '';
+      if (authNewPasswordInput) authNewPasswordInput.value = '';
+      if (authNewPasswordRepeatInput) authNewPasswordRepeatInput.value = '';
+      setAuthMode('reset');
+      showAuthError('Если такой email есть в системе, мы отправили код. Проверьте почту.');
+      if (authErrorEl) authErrorEl.hidden = false;
+      authOtpInput?.focus();
+    } catch (error) {
+      showAuthError(error instanceof Error ? error.message : 'Ошибка сброса пароля.');
+    } finally {
+      if (authSubmitBtn) authSubmitBtn.disabled = false;
+    }
+  };
+  const handleResetPassword = async () => {
+    const email = String(authEmailInput?.value || '').trim().toLowerCase();
+    const code = String(authOtpInput?.value || '').trim();
+    const newPassword = String(authNewPasswordInput?.value || '');
+    const repeatPassword = String(authNewPasswordRepeatInput?.value || '');
+    if (!email || !code || !newPassword) {
+      showAuthError('Введите код и новый пароль.');
+      return;
+    }
+    if (newPassword !== repeatPassword) {
+      showAuthError('Пароли не совпадают.');
+      return;
+    }
+    if (authSubmitBtn) authSubmitBtn.disabled = true;
+    try {
+      const response = await fetch(getAuthUrl('/reset-password'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, code, new_password: newPassword }),
+      });
+      if (!response.ok) {
+        if (response.status === 400) {
+          throw new Error('Неверный или просроченный код.');
+        }
+        if (response.status === 422) {
+          const payload = await readErrorPayload(response);
+          throw new Error(getValidationMessage(payload));
+        }
+        throw new Error(`Ошибка сброса пароля: HTTP ${response.status}`);
+      }
+      const data = await response.json();
+      const token = String(data?.access_token || '').trim();
+      const userEmail = String(data?.email || email).trim();
+      if (!token) throw new Error('Сервер не вернул токен.');
+      setStoredAuth(token, userEmail);
+      setAuthUiState(true, userEmail);
+      if (authOtpInput) authOtpInput.value = '';
+      if (authNewPasswordInput) authNewPasswordInput.value = '';
+      if (authNewPasswordRepeatInput) authNewPasswordRepeatInput.value = '';
+      closeAuthModal();
+    } catch (error) {
+      showAuthError(error instanceof Error ? error.message : 'Ошибка сброса пароля.');
+    } finally {
+      if (authSubmitBtn) authSubmitBtn.disabled = false;
+    }
+  };
   const handleResendOtp = async () => {
     const email = String(authEmailInput?.value || '').trim().toLowerCase();
     if (!email) {
@@ -1071,7 +1251,8 @@ export function initStageNav(current, opts = {}) {
     }
     if (authResendBtn) authResendBtn.disabled = true;
     try {
-      const resendResponse = await fetch(getAuthUrl('/resend-otp'), {
+      const resendPath = authMode === 'reset' ? '/forgot-password' : '/resend-otp';
+      const resendResponse = await fetch(getAuthUrl(resendPath), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email }),
@@ -1120,7 +1301,19 @@ export function initStageNav(current, opts = {}) {
       handleRegister();
       return;
     }
+    if (authMode === 'forgot') {
+      handleForgotPassword();
+      return;
+    }
+    if (authMode === 'reset') {
+      handleResetPassword();
+      return;
+    }
     handleLogin();
+  });
+  authEmailInput?.addEventListener('keydown', (event) => {
+    if (event.key !== 'Enter') return;
+    if (authMode === 'forgot') handleForgotPassword();
   });
   authPasswordInput?.addEventListener('keydown', (event) => {
     if (event.key === 'Enter') {
@@ -1131,6 +1324,9 @@ export function initStageNav(current, opts = {}) {
       handleLogin();
     }
   });
+  authNewPasswordRepeatInput?.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') handleResetPassword();
+  });
   authOtpInput?.addEventListener('keydown', (event) => {
     if (event.key === 'Enter') {
       handleVerifyOtp();
@@ -1139,15 +1335,22 @@ export function initStageNav(current, opts = {}) {
   authResendBtn?.addEventListener('click', () => {
     handleResendOtp();
   });
-  authRegisterBtn?.addEventListener('click', () => {
-    setAuthMode(authMode === 'login' ? 'register' : 'login');
+  authForgotBtn?.addEventListener('click', () => {
+    setAuthMode('forgot');
+    authEmailInput?.focus();
   });
-  loginBtn.addEventListener('click', () => {
-    if (isAuthorized) {
-      handleLogout();
+  authRegisterBtn?.addEventListener('click', () => {
+    if (authMode === 'forgot' || authMode === 'register') {
+      setAuthMode('login');
       return;
     }
+    setAuthMode('register');
+  });
+  loginBtn.addEventListener('click', () => {
     openAuthModal();
+  });
+  logoutBtn.addEventListener('click', () => {
+    handleLogout();
   });
 
   const saveBtn = document.createElement('button');
@@ -1311,7 +1514,9 @@ export function initStageNav(current, opts = {}) {
   const authBar = document.createElement('div');
   authBar.className = 'stage-nav-auth';
   authBar.appendChild(accountLink);
+  authBar.appendChild(userEmailEl);
   authBar.appendChild(loginBtn);
+  authBar.appendChild(logoutBtn);
   topBar.appendChild(authBar);
 
   toolsRow.appendChild(helpBtn);

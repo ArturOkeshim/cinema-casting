@@ -14,13 +14,21 @@ from email.message import EmailMessage
 from app.config import settings
 
 
-def send_otp_email(to_email: str, code: str) -> None:
-    subject = f"{settings.app_title}: код подтверждения"
-    body = (
-        f"Ваш код подтверждения: {code}\n\n"
-        f"Код действует несколько минут. Если вы не регистрировались "
-        f"в {settings.app_title}, просто игнорируйте это письмо.\n"
-    )
+def send_otp_email(to_email: str, code: str, purpose: str = "verify") -> None:
+    if purpose == "reset":
+        subject = f"{settings.app_title}: сброс пароля"
+        body = (
+            f"Код для сброса пароля: {code}\n\n"
+            f"Код действует несколько минут. Если вы не просили сброс пароля "
+            f"в {settings.app_title}, просто игнорируйте это письмо.\n"
+        )
+    else:
+        subject = f"{settings.app_title}: код подтверждения"
+        body = (
+            f"Ваш код подтверждения: {code}\n\n"
+            f"Код действует несколько минут. Если вы не регистрировались "
+            f"в {settings.app_title}, просто игнорируйте это письмо.\n"
+        )
 
     gmail_address = (settings.gmail_address or "").strip()
     gmail_app_password = (settings.gmail_app_password or "").strip()

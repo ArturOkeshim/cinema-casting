@@ -20,7 +20,14 @@ from dotenv import load_dotenv
 from app.db import SessionLocal, engine
 from app.models import User, EmailOtp, Rehearsal, RehearsalAudio
 from app.config import settings
-from app.schemas import RegisterBody, LoginBody, VerifyOtpBody, ResendOtpBody
+from app.schemas import (
+    RegisterBody,
+    LoginBody,
+    VerifyOtpBody,
+    ResendOtpBody,
+    ForgotPasswordBody,
+    ResetPasswordBody,
+)
 from app.mail import send_otp_email
 from app import storage as rehearsal_storage
 
@@ -149,7 +156,7 @@ def _make_otp_code() -> str:
     return f"{secrets.randbelow(1_000_000):06d}"
 
 
-def _issue_otp_for_user(db, user: User) -> str:
+def _issue_otp_for_user(db, user: User, purpose: str = "verify") -> str:
     """Create a fresh OTP row, invalidate older unused ones, send email."""
     now = datetime.now(timezone.utc)
     latest = db.execute(
@@ -185,7 +192,7 @@ def _issue_otp_for_user(db, user: User) -> str:
     db.commit()
 
     try:
-        send_otp_email(user.email, code)
+        send_otp_email(user.email, code, purpose=purpose)
     except Exception as exc:
         raise HTTPException(
             status_code=502,
@@ -207,6 +214,38 @@ def db_check():
     return {"database_ok": value == 1}
 
 
+def _register_otp_response(user: User, email_send_failed: bool, resent: bool) -> dict:
+    if email_send_failed:
+        message = (
+            "Аккаунт есть, но письмо с кодом не ушло. "
+            "Нажмите «Отправить код ещё раз»."
+        )
+    elif resent:
+        message = "Этот email ещё не подтверждён. Мы отправили код повторно."
+    else:
+        message = "Registration ok. Enter the code from your email."
+    return {
+        "id": user.id,
+        "email": user.email,
+        "needs_verification": True,
+        "email_send_failed": email_send_failed,
+        "message": message,
+    }
+
+
+def _try_issue_otp(db, user: User, purpose: str = "verify") -> bool:
+    """Return True if email/log send worked. 429 counts as 'already sent'."""
+    try:
+        _issue_otp_for_user(db, user, purpose=purpose)
+        return True
+    except HTTPException as exc:
+        if exc.status_code == 429:
+            return True
+        if exc.status_code == 502:
+            return False
+        raise
+
+
 @app.post("/register")
 def register(body: RegisterBody):
     normalized_email = _normalize_email(body.email)
@@ -217,7 +256,13 @@ def register(body: RegisterBody):
         ).scalar_one_or_none()
 
         if existing_user:
-            raise HTTPException(status_code=409, detail="Email already registered")
+            if existing_user.email_verified_at is not None:
+                raise HTTPException(status_code=409, detail="Email already registered")
+            # Same email, still unverified: keep the latest password they just typed.
+            existing_user.password_hash = pwd_context.hash(body.password)
+            db.commit()
+            sent_ok = _try_issue_otp(db, existing_user, purpose="verify")
+            return _register_otp_response(existing_user, email_send_failed=not sent_ok, resent=True)
 
         user = User(
             email=normalized_email,
@@ -229,14 +274,8 @@ def register(body: RegisterBody):
         db.commit()
         db.refresh(user)
 
-        _issue_otp_for_user(db, user)
-
-        return {
-            "id": user.id,
-            "email": user.email,
-            "needs_verification": True,
-            "message": "Registration ok. Enter the code from your email.",
-        }
+        sent_ok = _try_issue_otp(db, user, purpose="verify")
+        return _register_otp_response(user, email_send_failed=not sent_ok, resent=False)
     finally:
         db.close()
 
@@ -323,6 +362,70 @@ def verify_otp(body: VerifyOtpBody):
 
         otp.used_at = now
         user.email_verified_at = now
+        db.commit()
+
+        access_token = create_access_token(data={"sub": str(user.id)})
+        return {
+            "ok": True,
+            "access_token": access_token,
+            "token_type": "bearer",
+            "email": user.email,
+        }
+    finally:
+        db.close()
+
+
+@app.post("/forgot-password")
+def forgot_password(body: ForgotPasswordBody):
+    """Always 200 so we do not tell strangers whether an email is registered."""
+    normalized_email = _normalize_email(body.email)
+    db = SessionLocal()
+    try:
+        user = db.execute(
+            select(User).where(User.email == normalized_email)
+        ).scalar_one_or_none()
+        if user:
+            _try_issue_otp(db, user, purpose="reset")
+        return {
+            "ok": True,
+            "message": "If this email is registered, we sent a reset code.",
+        }
+    finally:
+        db.close()
+
+
+@app.post("/reset-password")
+def reset_password(body: ResetPasswordBody):
+    normalized_email = _normalize_email(body.email)
+    db = SessionLocal()
+    try:
+        user = db.execute(
+            select(User).where(User.email == normalized_email)
+        ).scalar_one_or_none()
+        if not user:
+            raise HTTPException(status_code=400, detail="Invalid code")
+
+        now = datetime.now(timezone.utc)
+        otp = db.execute(
+            select(EmailOtp)
+            .where(
+                EmailOtp.user_id == user.id,
+                EmailOtp.used_at.is_(None),
+                EmailOtp.code == body.code,
+            )
+            .order_by(EmailOtp.created_at.desc())
+        ).scalars().first()
+
+        if not otp:
+            raise HTTPException(status_code=400, detail="Invalid code")
+        if otp.expires_at < now:
+            raise HTTPException(status_code=400, detail="Code expired")
+
+        otp.used_at = now
+        user.password_hash = pwd_context.hash(body.new_password)
+        # Proving the mailbox also confirms the email.
+        if user.email_verified_at is None:
+            user.email_verified_at = now
         db.commit()
 
         access_token = create_access_token(data={"sub": str(user.id)})

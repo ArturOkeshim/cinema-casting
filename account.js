@@ -1,3 +1,4 @@
+import { resolveApiBase } from './authApi.js';
 import { initStageNav } from './stageNav.js';
 import {
   loadSessionFromServer,
@@ -14,16 +15,13 @@ import {
 import { buildSequence } from './rehearsalSequence.js';
 
 const AUTH_TOKEN_KEY = 'cc_auth_token';
-const AUTH_API_BASE_STORAGE_KEY = 'AUTH_API_BASE';
-const DEFAULT_API_BASE = 'http://127.0.0.1:8000';
 
 const statusEl = document.getElementById('status');
 const listEl = document.getElementById('list');
 const limitsEl = document.getElementById('limits');
 
 function getApiBase() {
-  const stored = String(window.localStorage.getItem(AUTH_API_BASE_STORAGE_KEY) || '').trim();
-  return stored || DEFAULT_API_BASE;
+  return resolveApiBase();
 }
 
 function getToken() {
@@ -216,5 +214,23 @@ async function loadList() {
   }
 }
 
+function showLoggedOutCabinet() {
+  renderLimits(null);
+  setStatus('');
+  if (listEl) {
+    listEl.innerHTML =
+      '<div class="empty auth-needed">Вы вышли из аккаунта. Чтобы снова видеть сохранённые пробы, нажмите «Войти» в шапке.</div>';
+  }
+}
+
 initStageNav('account');
 loadList();
+
+window.addEventListener('cc-auth-change', (event) => {
+  const authorized = Boolean(event.detail?.authorized);
+  if (!authorized) {
+    showLoggedOutCabinet();
+    return;
+  }
+  loadList();
+});
