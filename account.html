@@ -100,6 +100,20 @@
       line-height: 1.45;
     }
     .auth-needed a { color: #9fc0ff; }
+    .site-footer {
+      margin-top: 28px;
+      padding-top: 16px;
+      border-top: 1px solid rgba(61, 77, 138, 0.55);
+      text-align: center;
+      color: #8fa0d4;
+      font-size: 13px;
+      line-height: 1.45;
+    }
+    .site-footer a {
+      color: #9fc0ff;
+      text-decoration: underline;
+      text-underline-offset: 2px;
+    }
   </style>
 </head>
 <body>
@@ -109,6 +123,9 @@
     <p id="limits" class="limits" hidden></p>
     <p id="status" class="status" hidden></p>
     <div id="list" class="list"></div>
+    <footer class="site-footer">
+      <a href="./privacy.html" target="_blank" rel="noopener noreferrer">Политика обработки персональных данных</a>
+    </footer>
   </main>
   <script type="module" src="./account.js"></script>
 </body>

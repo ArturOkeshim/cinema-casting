@@ -1,5 +1,5 @@
 [Unit]
-Description=Cinema Casting TEST (one process: site + STT + auth)
+Description=Cinema Casting TEST (one process, public IP:port)
 After=network.target postgresql.service
 
 [Service]
@@ -7,7 +7,8 @@ Type=simple
 WorkingDirectory=/root/cinema-casting-test
 EnvironmentFile=-/root/cinema-casting-test/.env
 EnvironmentFile=-/root/cinema-casting-test/backend/.env
-Environment=BIND_HOST=127.0.0.1
+# 0.0.0.0 = reachable by http://SERVER_IP:8001 (not only localhost)
+Environment=BIND_HOST=0.0.0.0
 Environment=PORT=8001
 ExecStart=/root/cinema-casting-test/venv/bin/python /root/cinema-casting-test/dev_server.py
 Restart=on-failure

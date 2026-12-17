@@ -379,6 +379,30 @@ export function initStageNav(current, opts = {}) {
         text-decoration: underline;
         text-underline-offset: 2px;
       }
+      .auth-privacy {
+        display: flex;
+        gap: 10px;
+        align-items: flex-start;
+        margin: 12px 0 0;
+        color: #c7d0f6;
+        font-size: 13px;
+        line-height: 1.4;
+        cursor: pointer;
+      }
+      .auth-privacy[hidden] {
+        display: none !important;
+      }
+      .auth-privacy input {
+        margin-top: 3px;
+        flex: 0 0 auto;
+      }
+      .auth-privacy a {
+        color: #9fc0ff;
+      }
+      .auth-required-mark {
+        color: #fca5a5;
+        font-weight: 700;
+      }
       .auth-forgot-btn[hidden],
       .auth-fields-reset[hidden] {
         display: none !important;
@@ -794,6 +818,12 @@ export function initStageNav(current, opts = {}) {
             <label class="auth-label" for="authNewPasswordRepeatInput">Повторите пароль</label>
             <input id="authNewPasswordRepeatInput" type="password" class="auth-input" autocomplete="new-password" />
           </div>
+          <label class="auth-privacy" hidden>
+            <input id="authPrivacyCheckbox" type="checkbox" />
+            <span><span class="auth-required-mark" aria-hidden="true">*</span> Я согласен(на) на обработку персональных данных самозанятым Мищенко&nbsp;А.&nbsp;С. (ИНН&nbsp;772647818513) и принимаю
+              <a href="./privacy.html" target="_blank" rel="noopener noreferrer">политику обработки персональных данных</a>
+            </span>
+          </label>
           <button type="button" class="auth-forgot-btn">Забыли пароль?</button>
           <button type="button" class="auth-submit-btn">Войти</button>
           <p class="auth-register-hint">Нет аккаунта?</p>
@@ -834,7 +864,14 @@ export function initStageNav(current, opts = {}) {
   const authNewPasswordInput = authModal.querySelector('#authNewPasswordInput');
   const authNewPasswordRepeatInput = authModal.querySelector('#authNewPasswordRepeatInput');
   const authPasswordWrap = authModal.querySelector('.auth-password-wrap');
+  const authPrivacyLabel = authModal.querySelector('.auth-privacy');
+  const authPrivacyCheckbox = authModal.querySelector('#authPrivacyCheckbox');
   const authErrorEl = authModal.querySelector('.auth-error');
+
+  // Clicking the policy link must not toggle the checkbox.
+  authPrivacyLabel?.querySelector('a')?.addEventListener('click', (event) => {
+    event.stopPropagation();
+  });
 
   authPasswordToggle?.addEventListener('click', () => {
     if (!authPasswordInput) return;
@@ -865,6 +902,9 @@ export function initStageNav(current, opts = {}) {
     if (authOtpFields) authOtpFields.hidden = !(isOtp || isReset);
     if (authResetFields) authResetFields.hidden = !isReset;
     if (authPasswordWrap) authPasswordWrap.hidden = isForgot;
+    // Checkbox only on registration — must be unchecked until the user ticks it.
+    if (authPrivacyLabel) authPrivacyLabel.hidden = !isRegister;
+    if (isRegister && authPrivacyCheckbox) authPrivacyCheckbox.checked = false;
     const passwordLabel = authModal.querySelector('label[for="authPasswordInput"]');
     if (passwordLabel) passwordLabel.hidden = isForgot;
     if (authHintEl) authHintEl.hidden = isOtp || isReset;
@@ -1081,6 +1121,11 @@ export function initStageNav(current, opts = {}) {
     const password = String(authPasswordInput?.value || '');
     if (!email || !password) {
       showAuthError('Введите email и пароль.');
+      return;
+    }
+    // LEARNING NOTE: consent must be an explicit user action (unchecked by default).
+    if (!authPrivacyCheckbox?.checked) {
+      showAuthError('Чтобы зарегистрироваться, отметьте согласие с политикой персональных данных.');
       return;
     }
     if (authErrorEl) {

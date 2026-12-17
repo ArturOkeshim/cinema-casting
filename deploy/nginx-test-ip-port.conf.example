@@ -1,0 +1,49 @@
+# Test on http://SERVER_IP:8081  →  app on 127.0.0.1:8002
+# (Avoid 8080 if another site already uses default_server there.)
+# Install:
+#   cp this file to /etc/nginx/sites-available/cinema-casting-test
+#   ln -s /etc/nginx/sites-available/cinema-casting-test /etc/nginx/sites-enabled/
+#   nginx -t && systemctl reload nginx
+#   ufw allow 8081/tcp   # if ufw is on
+#
+# systemd test service must use:
+#   BIND_HOST=127.0.0.1
+#   PORT=8002
+
+upstream cinema_casting_test {
+    server 127.0.0.1:8002;
+    keepalive 8;
+}
+
+server {
+    listen 8081;
+    listen [::]:8081;
+    server_name _;
+
+    client_max_body_size 50M;
+
+    location /api/stt {
+        proxy_pass http://cinema_casting_test;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_read_timeout 3600s;
+        proxy_send_timeout 3600s;
+    }
+
+    location / {
+        proxy_pass http://cinema_casting_test;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header Connection "";
+        proxy_read_timeout 120s;
+        proxy_send_timeout 120s;
+    }
+}
