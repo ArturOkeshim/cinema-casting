@@ -8,9 +8,12 @@
   <style>
     :root {
       font-family: Inter, Segoe UI, Roboto, Arial, sans-serif;
+      color-scheme: dark;
       /* Шапка обычная (static) и уезжает при скролле — отдельный отступ под неё не нужен. */
       --rehearsal-actor-sticky-top: 0px;
     }
+
+    /* Текущая реплика — белая и крупная. Зелёный бейдж — твоя роль. Красный текст — ошибка старта. */
 
     *,
     *::before,
@@ -21,11 +24,8 @@
     body {
       margin: 0;
       min-height: 100vh;
-      background:
-        radial-gradient(1200px 700px at 20% -10%, #1d2a56 0%, transparent 55%),
-        radial-gradient(900px 700px at 110% 0%, #1f3f72 0%, transparent 45%),
-        #0b1020;
-      color: #e7ecff;
+      background: #111111;
+      color: #f4f4f4;
     }
 
     main[hidden] {
@@ -92,11 +92,11 @@
     }
 
     .script-line.actor .script-line__role {
-      color: #9ea6b8;
+      color: #34d399;
     }
 
     .script-line.partner .script-line__role {
-      color: #88a0d9;
+      color: #a3a3a3;
     }
 
     .script-line__text {
@@ -109,16 +109,16 @@
     }
 
     .script-line.actor .script-line__text {
-      color: #d4d9e6;
+      color: #f4f4f4;
     }
 
     .script-line.partner .script-line__text {
-      color: #93a8df;
+      color: #d4d4d4;
     }
 
     .script-line.is-current .script-line__text {
       transform: scale(1.05);
-      color: #eef4ff;
+      color: #ffffff;
     }
 
     .script-line.actor.is-current .script-line__text {
@@ -126,7 +126,7 @@
     }
 
     .script-line.partner.is-current .script-line__text {
-      color: #adc1f3;
+      color: #ffffff;
     }
 
     .script-line.dist-1 .script-line__text { opacity: 0.44; }
@@ -139,8 +139,8 @@
       width: clamp(96px, 16vw, 160px);
       height: 4px;
       border-radius: 999px;
-      border: 1px solid rgba(124, 145, 205, 0.65);
-      background: rgba(74, 93, 150, 0.14);
+      border: 1px solid #5c5c5c;
+      background: #1c1c1c;
       overflow: hidden;
       opacity: 1;
       line-height: 0;
@@ -163,13 +163,13 @@
       width: 0%;
       height: 100%;
       border-radius: inherit;
-      background: linear-gradient(90deg, #7aa2ff 0%, #a9c3ff 100%);
+      background: #f4f4f4;
       transition: width 80ms linear;
     }
 
     .script-live {
       margin-top: 10px;
-      color: #90a2d8;
+      color: #a3a3a3;
       font-size: 13px;
       font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
       white-space: nowrap;
@@ -188,7 +188,7 @@
       padding: 4px 14px;
       border-radius: 20px;
       background: #34d399;
-      color: #0b1020;
+      color: #111111;
       font-weight: 700;
       font-size: 13px;
     }
@@ -196,7 +196,7 @@
     .step-counter {
       margin-left: auto;
       font-size: 13px;
-      color: #6b7db3;
+      color: #a3a3a3;
     }
 
     .btn-skip {
@@ -206,18 +206,17 @@
       cursor: pointer;
       font-size: 16px;
       font-weight: 700;
-      background: #4f7cff;
-      color: #fff;
+      background: #f4f4f4;
+      color: #111111;
       margin-left: auto;
-      box-shadow: 0 8px 20px rgba(79, 124, 255, 0.28);
     }
 
-    .btn-skip:hover { background: #6b94ff; }
+    .btn-skip:hover { background: #ffffff; }
 
     .skip-hint {
       margin: 14px 0 0;
       text-align: center;
-      color: #8fa3d8;
+      color: #c8c8c8;
       font-size: 14px;
       line-height: 1.45;
     }
@@ -238,7 +237,7 @@
 
     /* ── loading / error ── */
     .loading-text {
-      color: #b9c5f5;
+      color: #d4d4d4;
       font-size: 15px;
       padding: 40px 0;
     }
@@ -255,7 +254,7 @@
       font-weight: 800;
       padding: 24px 0;
       letter-spacing: 0.06em;
-      color: #e7ecff;
+      color: #f4f4f4;
       line-height: 1;
       text-align: center;
     }
@@ -267,16 +266,16 @@
       cursor: pointer;
       font-size: 15px;
       font-weight: 700;
-      background: #4f7cff;
-      color: #fff;
+      background: #f4f4f4;
+      color: #111111;
       margin-bottom: 22px;
     }
-    .btn-primary:hover { background: #6b94ff; }
+    .btn-primary:hover { background: #ffffff; }
 
     .annotation-inline {
       font-style: italic;
       font-size: 0.82em;
-      color: #4a5a8a;
+      color: #a3a3a3;
     }
 
     /* ── старт пробы ── */
@@ -291,7 +290,7 @@
     }
     .start-gate .start-hint {
       margin: 0;
-      color: #b9c5f5;
+      color: #d4d4d4;
       font-size: 15px;
       line-height: 1.5;
       max-width: 42ch;
@@ -311,9 +310,9 @@
       margin: 0 0 20px;
       padding: 12px 14px;
       border-radius: 10px;
-      border: 1px solid rgba(143, 179, 255, 0.28);
-      background: rgba(79, 124, 255, 0.1);
-      color: #aebded;
+      border: 1px solid #3a3a3a;
+      background: #171717;
+      color: #d4d4d4;
       font-size: 14px;
       line-height: 1.5;
       text-align: center;

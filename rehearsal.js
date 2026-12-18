@@ -857,7 +857,7 @@ async function bootstrap() {
   const role = loadRole();
 
   if (!role || !blocks.length) {
-    showStartGateError('Данные не найдены. <a href="./index.html" style="color:#9fc0ff">Начни заново</a>');
+    showStartGateError('Данные не найдены. <a href="./index.html" style="color:#f4f4f4">Начни заново</a>');
     return;
   }
 

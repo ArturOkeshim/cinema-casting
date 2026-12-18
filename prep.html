@@ -8,7 +8,10 @@
   <style>
     :root {
       font-family: Inter, Segoe UI, Roboto, Arial, sans-serif;
+      color-scheme: dark;
     }
+
+    /* Белая кнопка — записать или идти дальше. Красная — идёт запись. Зелёный бейдж — твоя роль. */
 
     *,
     *::before,
@@ -19,11 +22,8 @@
     body {
       margin: 0;
       min-height: 100vh;
-      background:
-        radial-gradient(1200px 700px at 20% -10%, #1d2a56 0%, transparent 55%),
-        radial-gradient(900px 700px at 110% 0%, #1f3f72 0%, transparent 45%),
-        #0b1020;
-      color: #e7ecff;
+      background: #111111;
+      color: #f4f4f4;
     }
 
     .layout {
@@ -37,7 +37,7 @@
 
     .sub {
       margin: 0 0 6px;
-      color: #b9c5f5;
+      color: #d4d4d4;
       font-size: 17px;
       line-height: 1.5;
     }
@@ -48,7 +48,7 @@
       padding: 4px 12px;
       border-radius: 20px;
       background: #34d399;
-      color: #0b1020;
+      color: #111111;
       font-weight: 700;
       font-size: 15px;
     }
@@ -62,8 +62,9 @@
       text-decoration: none;
       border-radius: 10px;
       padding: 8px 14px;
-      background: #2a355f;
-      color: #ffffff;
+      background: #242424;
+      color: #f4f4f4;
+      border: 1px solid #5c5c5c;
       font-weight: 600;
       font-size: 16px;
     }
@@ -71,16 +72,16 @@
     .segments { display: grid; gap: 16px; }
 
     .segment {
-      border: 1px solid #2a355f;
+      border: 1px solid #3a3a3a;
       border-radius: 14px;
-      background: #151b31;
+      background: #171717;
       overflow: hidden;
     }
 
     .segment-header {
       padding: 12px 16px;
-      background: #1a2240;
-      border-bottom: 1px solid #2a355f;
+      background: #1c1c1c;
+      border-bottom: 1px solid #3a3a3a;
       display: flex;
       align-items: center;
       gap: 10px;
@@ -89,7 +90,7 @@
     .segment-number {
       font-size: 15px;
       font-weight: 700;
-      color: #9fc0ff;
+      color: #f4f4f4;
     }
 
     .segment-status {
@@ -101,20 +102,22 @@
     }
 
     .segment-status.pending {
-      background: #2a355f;
-      color: #b9c5f5;
+      background: transparent;
+      color: #a3a3a3;
+      border: 1px solid #5c5c5c;
     }
 
     .segment-status.ready {
-      background: #0e1f18;
+      background: transparent;
       color: #34d399;
+      border: 1px solid #34d399;
     }
 
     .lines {
       padding: 12px 16px;
       display: grid;
       gap: 8px;
-      border-bottom: 1px solid #2a355f;
+      border-bottom: 1px solid #3a3a3a;
     }
 
     .line-row { display: flex; gap: 10px; align-items: baseline; }
@@ -122,14 +125,14 @@
     .line-role {
       font-size: 14px;
       font-weight: 700;
-      color: #9fc0ff;
+      color: #f4f4f4;
       min-width: 110px;
       flex-shrink: 0;
     }
 
     .line-text {
       font-size: 16px;
-      color: #c7d0f6;
+      color: #d4d4d4;
       line-height: 1.5;
       overflow-wrap: anywhere;
     }
@@ -137,7 +140,7 @@
     .inline-annotation {
       font-style: italic;
       font-size: 12px;
-      color: #4a5a8a;
+      color: #a3a3a3;
     }
 
     .controls {
@@ -157,12 +160,12 @@
       font-weight: 600;
     }
 
-    .btn-record { background: #4f7cff; color: #fff; }
-    .btn-record:hover { background: #6b94ff; }
-    .btn-record.recording { background: #ef4444; animation: pulse 1s infinite; }
-    .btn-stop { background: #374270; color: #e7ecff; }
-    .btn-stop:hover { background: #44548f; }
-    .btn-rerecord { background: #2a355f; color: #b9c5f5; font-size: 14px; }
+    .btn-record { background: #f4f4f4; color: #111111; }
+    .btn-record:hover { background: #ffffff; }
+    .btn-record.recording { background: #ef4444; color: #ffffff; animation: pulse 1s infinite; }
+    .btn-stop { background: #242424; color: #f4f4f4; border: 1px solid #5c5c5c; }
+    .btn-stop:hover { background: #333333; }
+    .btn-rerecord { background: #242424; color: #f4f4f4; font-size: 14px; border: 1px solid #5c5c5c; }
 
     @keyframes pulse {
       0%, 100% { opacity: 1; }
@@ -173,14 +176,15 @@
       display: inline-block;
       padding: 8px 16px;
       border-radius: 10px;
-      background: #2a355f;
-      color: #b9c5f5;
+      background: #242424;
+      color: #f4f4f4;
+      border: 1px solid #5c5c5c;
       font-size: 16px;
       font-weight: 600;
       cursor: pointer;
     }
 
-    .upload-label:hover { background: #374270; color: #e7ecff; }
+    .upload-label:hover { background: #333333; color: #ffffff; }
 
     .upload-input { display: none; }
 
@@ -195,7 +199,7 @@
 
     .file-name {
       font-size: 14px;
-      color: #6b7db3;
+      color: #a3a3a3;
       max-width: 180px;
       overflow: hidden;
       text-overflow: ellipsis;
@@ -204,10 +208,10 @@
 
     .empty {
       padding: 16px;
-      border: 1px solid #44548f;
+      border: 1px solid #3a3a3a;
       border-radius: 10px;
-      background: #151b31;
-      color: #c7d0f6;
+      background: #171717;
+      color: #d4d4d4;
     }
 
     .footer {
@@ -221,8 +225,8 @@
       padding: 12px 28px;
       border: none;
       border-radius: 12px;
-      background: #34d399;
-      color: #0b1020;
+      background: #f4f4f4;
+      color: #111111;
       font-size: 16px;
       font-weight: 700;
       cursor: pointer;
@@ -235,7 +239,7 @@
 
     .progress-label {
       font-size: 16px;
-      color: #b9c5f5;
+      color: #d4d4d4;
     }
 
     @media (max-width: 760px) {

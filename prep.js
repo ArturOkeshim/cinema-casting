@@ -266,7 +266,7 @@ const { blocks, role } = readSession();
 let segments = [];
 
 if (!role) {
-  segmentsContainer.innerHTML = `<div class="empty">Роль не выбрана. <a href="./blocks.html" style="color:#9fc0ff">Вернись назад</a> и выбери роль.</div>`;
+  segmentsContainer.innerHTML = `<div class="empty">Роль не выбрана. <a href="./blocks.html" style="color:#f4f4f4">Вернись назад</a> и выбери роль.</div>`;
 } else {
   actorRoleLabel.innerHTML = `<span class="actor-role">Ты читаешь за: ${escapeHtml(role)}</span>`;
   segments = buildSegments(blocks, role);

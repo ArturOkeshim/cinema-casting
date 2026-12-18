@@ -59,7 +59,7 @@ async function init() {
   if (!role || !blocks.length) {
     playAllBtn.hidden = true;
     resultListEl.innerHTML =
-      '<p class="result-empty">Данные не найдены. <a href="./index.html" style="color:#9fc0ff">Начни заново</a></p>';
+      '<p class="result-empty">Данные не найдены. <a href="./index.html" style="color:#f4f4f4">Начни заново</a></p>';
     return;
   }
 
@@ -74,7 +74,7 @@ async function init() {
   if (cursor < sequence.length) {
     playAllBtn.hidden = true;
     resultListEl.innerHTML =
-      '<p class="result-empty">Репетиция ещё не завершена. <a href="./rehearsal.html" style="color:#9fc0ff">Продолжить репетицию</a></p>';
+      '<p class="result-empty">Репетиция ещё не завершена. <a href="./rehearsal.html" style="color:#f4f4f4">Продолжить репетицию</a></p>';
     return;
   }
 
@@ -104,7 +104,7 @@ async function init() {
   if (!items.length) {
     playAllBtn.hidden = true;
     resultListEl.innerHTML =
-      '<p class="result-empty">Нет аудио для воспроизведения. <a href="./rehearsal.html" style="color:#9fc0ff">Записать пробы</a></p>';
+      '<p class="result-empty">Нет аудио для воспроизведения. <a href="./rehearsal.html" style="color:#f4f4f4">Записать пробы</a></p>';
     return;
   }
 

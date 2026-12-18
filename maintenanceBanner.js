@@ -43,12 +43,10 @@ if (!document.getElementById(BANNER_ID)) {
       bottom: 12px;
       z-index: 3000;
       width: min(380px, calc(100vw - 24px));
-      border: 1px solid rgba(103, 132, 209, 0.55);
+      border: 1px solid #3a3a3a;
       border-radius: 12px;
-      background: rgba(15, 22, 51, 0.94);
-      color: #dbe7ff;
-      box-shadow: 0 10px 26px rgba(0, 0, 0, 0.38);
-      backdrop-filter: blur(4px);
+      background: #171717;
+      color: #f4f4f4;
       padding: 12px 14px;
       font-family: Inter, Segoe UI, Roboto, Arial, sans-serif;
       font-size: 13px;
@@ -65,7 +63,7 @@ if (!document.getElementById(BANNER_ID)) {
       right: 8px;
       border: none;
       background: transparent;
-      color: #a7bae8;
+      color: #a3a3a3;
       font-size: 17px;
       line-height: 1;
       cursor: pointer;
@@ -73,7 +71,7 @@ if (!document.getElementById(BANNER_ID)) {
     }
 
     #${BANNER_ID} .maintenance-banner__close:hover {
-      color: #dbe7ff;
+      color: #f4f4f4;
     }
 
     #${BANNER_ID} .maintenance-banner__title {
@@ -83,7 +81,7 @@ if (!document.getElementById(BANNER_ID)) {
       gap: 8px;
       font-weight: 700;
       margin-bottom: 6px;
-      color: #eef4ff;
+      color: #f4f4f4;
       padding-right: 20px;
     }
 
@@ -92,9 +90,9 @@ if (!document.getElementById(BANNER_ID)) {
       align-items: center;
       padding: 2px 8px;
       border-radius: 999px;
-      background: rgba(79, 124, 255, 0.25);
-      border: 1px solid rgba(143, 179, 255, 0.45);
-      color: #b8d1ff;
+      background: transparent;
+      border: 1px solid #5c5c5c;
+      color: #f4f4f4;
       font-size: 11px;
       font-weight: 800;
       letter-spacing: 0.06em;
@@ -102,7 +100,7 @@ if (!document.getElementById(BANNER_ID)) {
     }
 
     #${BANNER_ID} .maintenance-banner__text {
-      color: #bfcef8;
+      color: #d4d4d4;
       margin-bottom: 6px;
     }
 
@@ -118,13 +116,14 @@ if (!document.getElementById(BANNER_ID)) {
     }
 
     #${BANNER_ID} a {
-      color: #8fb3ff;
-      text-decoration: none;
+      color: #f4f4f4;
+      text-decoration: underline;
+      text-underline-offset: 2px;
       word-break: break-word;
     }
 
     #${BANNER_ID} a:hover {
-      color: #b8d1ff;
+      color: #ffffff;
       text-decoration: underline;
     }
 
@@ -135,12 +134,10 @@ if (!document.getElementById(BANNER_ID)) {
       z-index: 3001;
       width: 42px;
       height: 42px;
-      border: 1px solid rgba(103, 132, 209, 0.55);
+      border: 1px solid #5c5c5c;
       border-radius: 999px;
-      background: rgba(15, 22, 51, 0.92);
-      color: #b8d1ff;
-      box-shadow: 0 10px 26px rgba(0, 0, 0, 0.38);
-      backdrop-filter: blur(4px);
+      background: #171717;
+      color: #f4f4f4;
       cursor: pointer;
       display: none;
       font-size: 16px;

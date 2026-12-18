@@ -1,0 +1,17 @@
+[Unit]
+Description=Cinema Casting PROD candidate (port 8003, switch nginx when ready)
+After=network.target postgresql.service
+
+[Service]
+Type=simple
+WorkingDirectory=/root/cinema-casting-prod
+EnvironmentFile=-/root/cinema-casting-prod/.env
+EnvironmentFile=-/root/cinema-casting-prod/backend/.env
+Environment=BIND_HOST=127.0.0.1
+Environment=PORT=8003
+ExecStart=/root/cinema-casting-prod/venv/bin/python /root/cinema-casting-prod/dev_server.py
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

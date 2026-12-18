@@ -104,57 +104,56 @@ export function initStageNav(current, opts = {}) {
         font-size: 13px;
         font-weight: 600;
         text-decoration: none;
-        color: #9aa8d8;
-        background: rgba(26, 34, 64, 0.45);
-        border: 1px solid #2a355f;
+        color: #d4d4d4;
+        background: #171717;
+        border: 1px solid #3a3a3a;
         transition: color 0.15s, border-color 0.15s, background 0.15s;
       }
       .stage-nav a:hover {
-        color: #e7ecff;
-        border-color: #46588e;
-        background: rgba(26, 34, 64, 0.75);
+        color: #ffffff;
+        border-color: #f4f4f4;
+        background: #242424;
       }
       .stage-nav a.current {
-        color: #e7ecff;
-        background: rgba(79, 124, 255, 0.18);
-        border-color: #4f7cff;
-        box-shadow: inset 0 0 0 1px rgba(79, 124, 255, 0.25);
+        color: #111111;
+        background: #f4f4f4;
+        border-color: #f4f4f4;
       }
       .stage-nav a.locked {
         opacity: 0.4;
         cursor: not-allowed;
       }
       .stage-nav a.locked:hover {
-        color: #9aa8d8;
-        border-color: #2a355f;
-        background: rgba(26, 34, 64, 0.45);
+        color: #d4d4d4;
+        border-color: #3a3a3a;
+        background: #171717;
       }
       .stage-nav-sep {
         display: inline-flex;
         align-items: center;
         justify-content: center;
         padding: 0 5px;
-        color: #5b6a9a;
+        color: #a3a3a3;
         font-size: 13px;
         font-weight: 700;
         line-height: 1;
         user-select: none;
       }
       .stage-nav-reset {
-        border: 1px solid #7f1d1d;
+        border: 1px solid #ff8a8a;
         border-radius: 999px;
         padding: 8px 14px;
         font-size: 13px;
         font-weight: 700;
         font-family: inherit;
         cursor: pointer;
-        background: rgba(127, 29, 29, 0.35);
-        color: #fecaca;
+        background: transparent;
+        color: #ff8a8a;
         flex-shrink: 0;
       }
       .stage-nav-reset:hover {
-        background: rgba(127, 29, 29, 0.55);
-        color: #fff;
+        background: #ff8a8a;
+        color: #111111;
       }
       .stage-nav-reset:disabled {
         opacity: 0.5;
@@ -163,32 +162,33 @@ export function initStageNav(current, opts = {}) {
       .stage-nav-save,
       .stage-nav-load,
       .stage-nav-help {
-        border: 1px solid #4f7cff;
+        border: 1px solid #f4f4f4;
         border-radius: 999px;
         padding: 8px 14px;
         font-size: 13px;
         font-weight: 700;
         font-family: inherit;
         cursor: pointer;
-        background: #4f7cff;
-        color: #fff;
+        background: #f4f4f4;
+        color: #111111;
         flex-shrink: 0;
       }
       .stage-nav-load,
       .stage-nav-help {
-        background: rgba(79, 124, 255, 0.22);
-        color: #dbe4ff;
+        background: transparent;
+        color: #f4f4f4;
+        border-color: #5c5c5c;
       }
-      .stage-nav-save:hover,
+      .stage-nav-save:hover {
+        background: #ffffff;
+        border-color: #ffffff;
+        color: #111111;
+      }
       .stage-nav-load:hover,
       .stage-nav-help:hover {
-        background: #3b6af0;
-        border-color: #3b6af0;
-        color: #fff;
-      }
-      .stage-nav-load:hover,
-      .stage-nav-help:hover {
-        background: rgba(79, 124, 255, 0.38);
+        background: #242424;
+        border-color: #f4f4f4;
+        color: #ffffff;
       }
       .stage-nav-save:disabled,
       .stage-nav-load:disabled,
@@ -214,7 +214,7 @@ export function initStageNav(current, opts = {}) {
         align-items: center;
         justify-content: center;
         padding: 16px;
-        background: rgba(2, 8, 24, 0.72);
+        background: rgba(0, 0, 0, 0.72);
       }
       .stage-nav-help-modal.is-open {
         display: flex;
@@ -222,10 +222,9 @@ export function initStageNav(current, opts = {}) {
       .stage-nav-help-modal__panel {
         width: min(520px, 100%);
         border-radius: 14px;
-        border: 1px solid #2a355f;
-        background: #151b31;
-        color: #e7ecff;
-        box-shadow: 0 14px 40px rgba(0, 0, 0, 0.35);
+        border: 1px solid #3a3a3a;
+        background: #171717;
+        color: #f4f4f4;
       }
       .stage-nav-help-modal__header {
         padding: 14px 16px;
@@ -233,27 +232,27 @@ export function initStageNav(current, opts = {}) {
         align-items: center;
         justify-content: space-between;
         gap: 12px;
-        border-bottom: 1px solid #2a355f;
+        border-bottom: 1px solid #3a3a3a;
       }
       .stage-nav-help-modal__title {
         margin: 0;
         font-size: 18px;
       }
       .stage-nav-help-modal__close {
-        border: 1px solid #3d4d8a;
+        border: 1px solid #5c5c5c;
         border-radius: 8px;
         width: 30px;
         height: 30px;
         padding: 0;
-        background: #1a2240;
-        color: #e7ecff;
+        background: #111111;
+        color: #f4f4f4;
         font-size: 18px;
         line-height: 1;
         cursor: pointer;
       }
       .stage-nav-help-modal__content {
         padding: 14px 16px 16px;
-        color: #c7d0f6;
+        color: #d4d4d4;
         font-size: 14px;
         line-height: 1.55;
       }
@@ -264,7 +263,7 @@ export function initStageNav(current, opts = {}) {
         margin-bottom: 0;
       }
       .stage-nav-help-modal__content strong {
-        color: #e7ecff;
+        color: #f4f4f4;
       }
       .auth-modal-root[hidden] {
         display: none !important;
@@ -277,15 +276,14 @@ export function initStageNav(current, opts = {}) {
         align-items: center;
         justify-content: center;
         padding: 16px;
-        background: rgba(2, 8, 24, 0.72);
+        background: rgba(0, 0, 0, 0.72);
       }
       .auth-modal-panel {
         width: min(460px, 100%);
         border-radius: 14px;
-        border: 1px solid #2a355f;
-        background: #151b31;
-        color: #e7ecff;
-        box-shadow: 0 14px 40px rgba(0, 0, 0, 0.35);
+        border: 1px solid #3a3a3a;
+        background: #171717;
+        color: #f4f4f4;
         padding: 16px;
       }
       .auth-modal-header {
@@ -303,12 +301,12 @@ export function initStageNav(current, opts = {}) {
         align-items: center;
         justify-content: center;
         padding: 0;
-        border: 1px solid #3d4d8a;
+        border: 1px solid #5c5c5c;
         border-radius: 8px;
         width: 24px;
         height: 24px;
-        background: #1a2240;
-        color: #e7ecff;
+        background: #111111;
+        color: #f4f4f4;
         font-size: 18px;
         line-height: 1;
         cursor: pointer;
@@ -317,15 +315,15 @@ export function initStageNav(current, opts = {}) {
         display: block;
         margin: 0 0 6px;
         font-size: 13px;
-        color: #c7d0f6;
+        color: #d4d4d4;
       }
       .auth-input {
         width: 100%;
         margin: 0 0 10px;
-        border: 1px solid #3d4d8a;
+        border: 1px solid #5c5c5c;
         border-radius: 10px;
-        background: #0f1633;
-        color: #e7ecff;
+        background: #111111;
+        color: #f4f4f4;
         padding: 10px 12px;
         font-size: 14px;
       }
@@ -344,22 +342,22 @@ export function initStageNav(current, opts = {}) {
         transform: translateY(-50%);
         border: 0;
         background: transparent;
-        color: #9fc0ff;
+        color: #f4f4f4;
         font-size: 12px;
         font-weight: 600;
         cursor: pointer;
         padding: 4px 6px;
       }
       .auth-password-toggle:hover {
-        color: #c7d4ff;
+        color: #ffffff;
       }
       .auth-submit-btn {
         display: block;
         width: 100%;
-        border: 1px solid #4f7cff;
+        border: 1px solid #f4f4f4;
         border-radius: 10px;
-        background: #4f7cff;
-        color: #fff;
+        background: #f4f4f4;
+        color: #111111;
         padding: 10px 14px;
         font-size: 14px;
         font-weight: 700;
@@ -372,7 +370,7 @@ export function initStageNav(current, opts = {}) {
         border: 0;
         background: none;
         padding: 0;
-        color: #9db0ff;
+        color: #d4d4d4;
         font-size: 13px;
         font-weight: 600;
         cursor: pointer;
@@ -384,7 +382,7 @@ export function initStageNav(current, opts = {}) {
         gap: 10px;
         align-items: flex-start;
         margin: 12px 0 0;
-        color: #c7d0f6;
+        color: #d4d4d4;
         font-size: 13px;
         line-height: 1.4;
         cursor: pointer;
@@ -397,10 +395,10 @@ export function initStageNav(current, opts = {}) {
         flex: 0 0 auto;
       }
       .auth-privacy a {
-        color: #9fc0ff;
+        color: #f4f4f4;
       }
       .auth-required-mark {
-        color: #fca5a5;
+        color: #ff8a8a;
         font-weight: 700;
       }
       .auth-forgot-btn[hidden],
@@ -409,16 +407,16 @@ export function initStageNav(current, opts = {}) {
       }
       .auth-register-hint {
         margin: 12px 0 6px;
-        color: #c7d0f6;
+        color: #d4d4d4;
         font-size: 13px;
       }
       .auth-register-btn {
         display: block;
         width: 100%;
-        border: 1px solid #3d4d8a;
+        border: 1px solid #5c5c5c;
         border-radius: 10px;
-        background: rgba(79, 124, 255, 0.12);
-        color: #c7d4ff;
+        background: transparent;
+        color: #f4f4f4;
         padding: 9px 12px;
         font-size: 13px;
         font-weight: 600;
@@ -430,12 +428,12 @@ export function initStageNav(current, opts = {}) {
       }
       .auth-error {
         margin: 10px 0 0;
-        color: #fca5a5;
+        color: #ff8a8a;
         font-size: 13px;
       }
       .auth-otp-hint {
         margin: 0 0 10px;
-        color: #c7d0f6;
+        color: #d4d4d4;
         font-size: 13px;
         line-height: 1.4;
       }
@@ -451,10 +449,10 @@ export function initStageNav(current, opts = {}) {
         display: block;
         width: 100%;
         margin: 8px 0 0;
-        border: 1px solid #3d4d8a;
+        border: 1px solid #5c5c5c;
         border-radius: 10px;
         background: transparent;
-        color: #c7d4ff;
+        color: #f4f4f4;
         padding: 9px 12px;
         font-size: 13px;
         font-weight: 600;
@@ -465,7 +463,7 @@ export function initStageNav(current, opts = {}) {
         cursor: default;
       }
       .stage-nav-user {
-        color: #c7d0f6;
+        color: #d4d4d4;
         font-size: 12px;
         font-weight: 600;
         max-width: min(220px, 34vw);
@@ -480,15 +478,15 @@ export function initStageNav(current, opts = {}) {
       .stage-nav-login,
       .stage-nav-logout,
       .stage-nav-account {
-        border: 1px solid #16a34a;
+        border: 1px solid #f4f4f4;
         border-radius: 999px;
         padding: 5px 12px;
         font-size: 12px;
         font-weight: 600;
         font-family: inherit;
         cursor: pointer;
-        background: #16a34a;
-        color: #ffffff;
+        background: #f4f4f4;
+        color: #111111;
         flex-shrink: 0;
         white-space: nowrap;
         overflow: visible;
@@ -497,13 +495,14 @@ export function initStageNav(current, opts = {}) {
         align-items: center;
       }
       .stage-nav-account {
-        border-color: #3d4d8a;
-        background: rgba(79, 124, 255, 0.18);
-        color: #c7d4ff;
+        border-color: #5c5c5c;
+        background: transparent;
+        color: #f4f4f4;
       }
       .stage-nav-logout {
-        border-color: #7f1d1d;
-        background: #991b1b;
+        border-color: #ff8a8a;
+        background: transparent;
+        color: #ff8a8a;
       }
       .stage-nav-account[hidden],
       .stage-nav-login[hidden],
@@ -511,18 +510,19 @@ export function initStageNav(current, opts = {}) {
         display: none !important;
       }
       .stage-nav-login:hover {
-        background: #15803d;
-        border-color: #15803d;
-        color: #fff;
+        background: #ffffff;
+        border-color: #ffffff;
+        color: #111111;
       }
       .stage-nav-logout:hover {
-        background: #7f1d1d;
-        border-color: #7f1d1d;
-        color: #fff;
+        background: #ff8a8a;
+        border-color: #ff8a8a;
+        color: #111111;
       }
       .stage-nav-account:hover {
-        background: rgba(79, 124, 255, 0.28);
-        color: #fff;
+        background: #242424;
+        border-color: #f4f4f4;
+        color: #ffffff;
       }
       .stage-nav-mobile {
         display: none;
@@ -610,10 +610,10 @@ export function initStageNav(current, opts = {}) {
         .stage-nav-mobile__arrow {
           width: 28px;
           height: 28px;
-          border: 1px solid #2a355f;
+          border: 1px solid #3a3a3a;
           border-radius: 7px;
-          background: rgba(26, 34, 64, 0.45);
-          color: #c7d0f6;
+          background: #171717;
+          color: #f4f4f4;
           font-size: 14px;
           font-weight: 700;
           line-height: 1;
@@ -624,9 +624,9 @@ export function initStageNav(current, opts = {}) {
           text-align: center;
           font-size: 12px;
           font-weight: 600;
-          color: #c7d0f6;
-          background: rgba(26, 34, 64, 0.45);
-          border: 1px solid #2a355f;
+          color: #f4f4f4;
+          background: #171717;
+          border: 1px solid #3a3a3a;
           border-radius: 7px;
           padding: 5px 4px;
           white-space: nowrap;

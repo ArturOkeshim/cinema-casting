@@ -11,6 +11,9 @@
       color-scheme: dark;
     }
 
+    /* Плоский чёрно-белый экран: белое — главное действие, серое — второстепенный текст.
+       Цветные пятна и свечение убраны, чтобы интерфейс читался как инструмент, а не как «карточка». */
+
     * {
       box-sizing: border-box;
     }
@@ -18,11 +21,8 @@
     body {
       margin: 0;
       min-height: 100vh;
-      background:
-        radial-gradient(1200px 700px at 20% -10%, #1d2a56 0%, transparent 55%),
-        radial-gradient(900px 700px at 110% 0%, #1f3f72 0%, transparent 45%),
-        #0b1020;
-      color: #e7ecff;
+      background: #111111;
+      color: #f4f4f4;
     }
 
     .wrap {
@@ -49,7 +49,7 @@
       max-width: 760px;
       font-size: clamp(16px, 2vw, 20px);
       line-height: 1.45;
-      color: #c9d4ff;
+      color: #d4d4d4;
     }
 
 
@@ -65,7 +65,7 @@
       display: flex;
       gap: 12px;
       align-items: flex-start;
-      color: #c9d4ff;
+      color: #d4d4d4;
       font-size: 16px;
       line-height: 1.45;
     }
@@ -77,21 +77,21 @@
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      background: rgba(79, 124, 255, 0.22);
-      color: #dbe7ff;
+      background: #f4f4f4;
+      color: #111111;
       font-size: 13px;
       font-weight: 800;
     }
 
     .demo-placeholder {
       text-align: center;
-      color: #8fa3d8;
+      color: #c8c8c8;
       font-size: 14px;
       line-height: 1.5;
       padding: 28px 18px;
-      border: 1px dashed #3a4f86;
+      border: 1px dashed #5c5c5c;
       border-radius: 12px;
-      background: rgba(14, 20, 48, 0.55);
+      background: #171717;
     }
 
     .card {
@@ -99,10 +99,8 @@
       width: 100%;
       padding: 22px;
       border-radius: 16px;
-      border: 1px solid #2d3a67;
-      /* Almost-opaque fill — no backdrop-filter: blur (expensive while scrolling). */
-      background: #151b31;
-      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.35);
+      border: 1px solid #3a3a3a;
+      background: #171717;
     }
 
     .card h2 {
@@ -113,16 +111,16 @@
     .card p {
       margin: 0 0 14px;
       font-size: 16px;
-      color: #aebded;
+      color: #d4d4d4;
     }
 
     textarea {
       width: 100%;
       min-height: 260px;
       border-radius: 12px;
-      border: 1px solid #46588e;
-      background: #0e1430;
-      color: #f5f7ff;
+      border: 1px solid #5c5c5c;
+      background: #111111;
+      color: #f4f4f4;
       font: inherit;
       font-size: 18px;
       line-height: 1.5;
@@ -131,7 +129,7 @@
     }
 
     textarea::placeholder {
-      color: #7486bc;
+      color: #9a9a9a;
     }
 
     .actions {
@@ -149,12 +147,12 @@
       cursor: pointer;
       font-size: 18px;
       font-weight: 700;
-      background: #4f7cff;
-      color: #ffffff;
+      background: #f4f4f4;
+      color: #111111;
     }
 
     button:hover {
-      background: #6c96ff;
+      background: #ffffff;
     }
 
     button:disabled {
@@ -168,8 +166,7 @@
       z-index: 2000;
       display: none;
       place-items: center;
-      background: rgba(2, 8, 24, 0.72);
-      backdrop-filter: blur(2px);
+      background: rgba(0, 0, 0, 0.72);
     }
 
     .loadingScreen.is-visible {
@@ -180,11 +177,10 @@
       width: min(700px, 90vw);
       padding: 20px 24px;
       border-radius: 14px;
-      border: 1px solid #2a355f;
-      background: #151b31;
-      color: #e7ecff;
+      border: 1px solid #3a3a3a;
+      background: #171717;
+      color: #f4f4f4;
       text-align: center;
-      box-shadow: 0 14px 40px rgba(0, 0, 0, 0.35);
     }
 
     .loadingScreen__panel h2 {
@@ -194,21 +190,21 @@
 
     .loadingScreen__panel p {
       margin: 0;
-      color: #b9c5f5;
+      color: #d4d4d4;
       font-size: 14px;
     }
 
     .site-footer {
       margin-top: 28px;
       padding-top: 16px;
-      border-top: 1px solid rgba(61, 77, 138, 0.55);
+      border-top: 1px solid #3a3a3a;
       text-align: center;
-      color: #8fa0d4;
+      color: #a3a3a3;
       font-size: 13px;
       line-height: 1.45;
     }
     .site-footer a {
-      color: #9fc0ff;
+      color: #f4f4f4;
       text-decoration: underline;
       text-underline-offset: 2px;
     }
