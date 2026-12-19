@@ -6,7 +6,6 @@ After=network.target postgresql.service
 Type=simple
 WorkingDirectory=/root/cinema-casting-test
 EnvironmentFile=-/root/cinema-casting-test/.env
-EnvironmentFile=-/root/cinema-casting-test/backend/.env
 # 0.0.0.0 = reachable by http://SERVER_IP:8001 (not only localhost)
 Environment=BIND_HOST=0.0.0.0
 Environment=PORT=8001

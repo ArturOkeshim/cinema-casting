@@ -1,15 +1,15 @@
 """
-Apply Alembic migrations to whatever DATABASE_URL is in backend/.env.
+Apply Alembic migrations to whatever DATABASE_URL is in the project .env.
 
 Same migration files for test and prod. The difference is only which
-database name (and password) you put in that folder's .env.
+database name (and password) you put in that copy's .env.
 
 Usage (from the backend folder, venv on):
     python upgrade_db.py
 
 On the server:
-  - test folder  → backend/.env points at cinema_casting_test  → run here
-  - prod folder  → backend/.env points at cinema_casting_prod  → run there
+  - test folder  → .env points at cinema_casting_test  → run here
+  - prod folder  → .env points at cinema_casting_prod  → run there
 """
 
 import os
@@ -21,15 +21,16 @@ from urllib.parse import urlparse
 from dotenv import load_dotenv
 
 BACKEND_DIR = Path(__file__).resolve().parent
+PROJECT_ROOT = BACKEND_DIR.parent
 
 
 def main() -> None:
-    # Load the .env that sits next to this script (the folder you deployed).
-    load_dotenv(BACKEND_DIR / ".env")
+    # One .env for the whole project, in the folder above backend/.
+    load_dotenv(PROJECT_ROOT / ".env")
 
     database_url = os.getenv("DATABASE_URL", "").strip()
     if not database_url:
-        print("DATABASE_URL is missing in backend/.env — stop.")
+        print("DATABASE_URL is missing in .env — stop.")
         sys.exit(1)
 
     # Hide password: we only show host + database name so you can double-check.

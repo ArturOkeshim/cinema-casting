@@ -1,6 +1,6 @@
 """Send short emails (OTP) through Gmail SMTP.
 
-Needs in backend/.env:
+Needs in the project .env:
   GMAIL_ADDRESS=you@gmail.com
   GMAIL_APP_PASSWORD=xxxx xxxx xxxx xxxx
 

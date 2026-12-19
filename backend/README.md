@@ -14,13 +14,13 @@ First-time / after pull:
 
 1. Activate venv in project root
 2. `pip install -r requirements.txt` (one file for frontend + backend)
-3. Put secrets in `backend/.env` (see below)
+3. Put secrets in the project `.env` (see below)
 4. From `backend`: `alembic upgrade head` (or `python upgrade_db.py`)
 5. From project root: `python start_dev.py` → open `http://127.0.0.1:8000`
 
 You can still start the two servers separately if you prefer (frontend: `python dev_server.py`, backend: `cd backend` then `python -m uvicorn app.main:app --reload`).
 
-## Environment (`backend/.env`)
+## Environment (project `.env`)
 
 Required for auth:
 
@@ -49,13 +49,13 @@ Alembic reads **the same** `DATABASE_URL`. Do not put DB passwords in `alembic.i
 
 **One set of migration files** in `alembic/versions/` for every environment.
 Test vs prod is **not** separate Alembic chains — only a different `DATABASE_URL`
-in that copy of the project's `backend/.env`.
+in that copy of the project's `.env`.
 
 | Environment | Folder on server (example) | `DATABASE_URL` ends with |
 | --- | --- | --- |
 | Local laptop | your clone | `.../cinema-casting-db` |
-| Test | `/var/www/fastroles-test/backend/.env` | `.../cinema_casting_test` |
-| Prod | `/var/www/fastroles/backend/.env` | `.../cinema_casting_prod` |
+| Test | `/var/www/fastroles-test/.env` | `.../cinema_casting_test` |
+| Prod | `/var/www/fastroles/.env` | `.../cinema_casting_prod` |
 
 Postgres itself must already exist (empty database + user with rights). Then
 from **that** environment's `backend` folder:

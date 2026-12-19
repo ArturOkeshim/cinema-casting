@@ -1,12 +1,30 @@
-__pycache__/
+# Секреты. backend/.env больше не используется, но если файл снова появится — не коммитить.
 .env
-venv/
-logs/
-data/
-data/
-exp.ipynb
-.ipynb_checkpoints/
-backend/.backend_venv/
 backend/.env
+
+# Записи пользователей: data/rehearsals/<user_id>/<rehearsal_id>/*.webm
+data/
+
+# Логи репетиции, которые сервер дописывает сам (eos-debug.jsonl, csv).
+logs/
+
+# Виртуальные окружения Python.
+venv/
+.venv/
+backend/.backend_venv/
+
+# Кэш Python и тестов.
+__pycache__/
 *.pyc
 .pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Черновики, не часть сайта.
+exp.ipynb
+.ipynb_checkpoints/
+
+# Служебные файлы Windows и macOS.
+Thumbs.db
+Desktop.ini
+.DS_Store

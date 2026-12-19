@@ -1,5 +1,6 @@
 from logging.config import fileConfig
 import os
+from pathlib import Path
 
 from sqlalchemy import engine_from_config
 from sqlalchemy import pool
@@ -9,8 +10,9 @@ from alembic import context
 
 from app.models import Base
 
-# Same .env as the FastAPI app: one DATABASE_URL for both.
-load_dotenv()
+# Same .env as the FastAPI app: project root, not the backend folder.
+_PROJECT_ROOT = Path(__file__).resolve().parents[2]
+load_dotenv(_PROJECT_ROOT / ".env")
 
 # this is the Alembic Config object, which provides
 # access to the values within the .ini file in use.
@@ -19,7 +21,7 @@ config = context.config
 database_url = os.getenv("DATABASE_URL", "").strip()
 if not database_url:
     raise RuntimeError(
-        "DATABASE_URL is not set. Put it in backend/.env "
+        "DATABASE_URL is not set. Put it in the project .env "
         "(example: postgresql+psycopg://user:pass@localhost:5432/dbname)."
     )
 # LEARNING NOTE: alembic.ini used to hardcode the URL (and a password).
