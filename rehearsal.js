@@ -2,8 +2,8 @@ import { getPartnerAudio, getActorRecording, storeActorRecording, clearActorClip
 import { PersistentYandexSttSession } from './recognizer.js';
 import { adaptiveThresholds, MIN_TAIL_SCORE } from './scorer.js';
 import { initStageNav } from './stageNav.js';
-import { loadBlocks, loadRole, loadRehearsalCursor, saveRehearsalCursor, clearRehearsalCursor } from './flowState.js';
-import { extractSpeakable, escapeHtml, buildSequence } from './rehearsalSequence.js';
+import { loadBlocks, loadRole, loadRehearsalCursor, saveRehearsalCursor, clearRehearsalCursor, getActorTurnSetting } from './flowState.js';
+import { extractSpeakable, escapeHtml, buildSequence, suggestTimerSeconds } from './rehearsalSequence.js';
 import {
   initEosLogSession,
   beginActorTurn,
@@ -70,6 +70,8 @@ const actorRecordings = new Map();
 /** Ссылки на skip-handlers для последующего removeEventListener */
 let currentSkipHandler = null;
 let currentSkipKeyHandler = null;
+/** Таймер текущей реплики актёра, если выбран режим «таймер». */
+let actorTurnTimerId = null;
 
 /** Настройки End-of-Utterance (тишина ~1 с); ?noEou=1 — выкл., ?eouSilence=0.9 */
 const eouTuning = readEouTuningFromUrl();
@@ -154,7 +156,7 @@ function renderScriptLane() {
             <span class="script-line__progress-fill"></span>
           </span>
         </span>
-        ${view.type === 'actor' ? '<span class="script-line__actions"></span>' : ''}
+        ${view.type === 'actor' ? '<span class="script-line__mode"></span><span class="script-line__timer"></span><span class="script-line__actions"></span>' : ''}
       </p>`;
     })
     .join('');
@@ -172,6 +174,106 @@ function mountSkipButtonToActorLine(index) {
 
 function setSkipHintVisible(visible) {
   if (skipHintEl) skipHintEl.hidden = !visible;
+}
+
+function getActorTurnMode(step) {
+  if (!step || step.type !== 'actor') return 'ai';
+  return getActorTurnSetting(step.blockIndex).mode;
+}
+
+function sequenceHasAiActorTurns() {
+  return sequence.some((step) => step.type === 'actor' && getActorTurnMode(step) === 'ai');
+}
+
+function getTimerSecondsForStep(step) {
+  const saved = getActorTurnSetting(step.blockIndex);
+  if (saved.timerSeconds) return saved.timerSeconds;
+  return suggestTimerSeconds(step.line.text);
+}
+
+function stopActorTurnTimer() {
+  if (actorTurnTimerId !== null) {
+    clearInterval(actorTurnTimerId);
+    actorTurnTimerId = null;
+  }
+}
+
+function setActorTurnModeUi(seqIdx, mode, timerSecondsLeft) {
+  const line = scriptLaneEl?.querySelector(`.script-line.actor[data-index="${seqIdx}"]`);
+  if (!line) return;
+
+  line.classList.remove('mode-ai', 'mode-key', 'mode-timer');
+  line.classList.add(`mode-${mode}`);
+
+  const modeEl = line.querySelector('.script-line__mode');
+  const timerEl = line.querySelector('.script-line__timer');
+  if (modeEl) {
+    modeEl.classList.toggle('is-key', mode === 'key');
+    if (mode === 'key') modeEl.textContent = 'Переключение: по нажатию';
+    else if (mode === 'timer') modeEl.textContent = 'Переключение: таймер';
+    else modeEl.textContent = 'Переключение: AI';
+  }
+  if (timerEl) {
+    if (mode === 'timer') {
+      timerEl.classList.add('is-visible');
+      timerEl.textContent = `${timerSecondsLeft} с`;
+    } else {
+      timerEl.classList.remove('is-visible');
+      timerEl.textContent = '';
+    }
+  }
+}
+
+function clearActorTurnModeUi() {
+  skipBtn?.classList.remove('is-waiting');
+  const lines = scriptLaneEl?.querySelectorAll('.script-line.actor') || [];
+  lines.forEach((line) => {
+    line.classList.remove('mode-ai', 'mode-key', 'mode-timer');
+    const timerEl = line.querySelector('.script-line__timer');
+    if (timerEl) {
+      timerEl.classList.remove('is-visible');
+      timerEl.textContent = '';
+    }
+  });
+}
+
+function updateSkipHintForMode(mode) {
+  if (!skipHintEl) return;
+  if (mode === 'key') {
+    skipHintEl.textContent = 'Когда закончите реплику, нажмите «Дальше» или пробел';
+  } else if (mode === 'timer') {
+    skipHintEl.textContent = 'Реплика переключится по таймеру. Можно нажать «Дальше» раньше';
+  } else {
+    skipHintEl.textContent = 'Если авто-переход не сработал — нажмите «Дальше» или пробел';
+  }
+  skipHintEl.hidden = false;
+}
+
+function startActorTurnTimer(seqIdx, totalSeconds) {
+  stopActorTurnTimer();
+  const startedAt = Date.now();
+  const totalMs = totalSeconds * 1000;
+
+  const tick = () => {
+    if (turnDone) {
+      stopActorTurnTimer();
+      return;
+    }
+    const elapsedMs = Date.now() - startedAt;
+    const remainingMs = Math.max(0, totalMs - elapsedMs);
+    const remainingSec = Math.ceil(remainingMs / 1000);
+    setActorTurnModeUi(seqIdx, 'timer', remainingSec);
+    setCurrentLineProgress(Math.min(1, elapsedMs / totalMs));
+    if (remainingMs <= 0) {
+      stopActorTurnTimer();
+      finishActorTurn(seqIdx, 'timer');
+    }
+  };
+
+  tick();
+  // LEARNING NOTE: setInterval вызывает tick снова и снова, пока мы его не остановим.
+  // 100 мс достаточно, чтобы секунды на экране обновлялись плавно.
+  actorTurnTimerId = setInterval(tick, 100);
 }
 
 function unbindSkipHandlers() {
@@ -282,8 +384,10 @@ function startMaxDurationWatch() {
 function haltRehearsalDueToMaxDuration() {
   clearMaxDurationWatch();
   try {
+    stopActorTurnTimer();
     unbindSkipHandlers();
     setSkipHintVisible(false);
+    clearActorTurnModeUi();
   } catch {
     /* ignore */
   }
@@ -314,8 +418,10 @@ function onRehearsalVisibilityChange() {
     persistentSession.pauseSending();
     return;
   }
+  const currentStep = sequence[currentIdx];
   const shouldResume =
-    sequence[currentIdx]?.type === 'actor' &&
+    currentStep?.type === 'actor' &&
+    getActorTurnMode(currentStep) === 'ai' &&
     mediaRecorder &&
     mediaRecorder.state === 'recording' &&
     !turnDone;
@@ -403,8 +509,10 @@ async function advanceTo(idx) {
 // ── Партнёрский шаг ────────────────────────────────────────────────────────
 async function runPartnerStep(step) {
   hide(loadingSection);
+  stopActorTurnTimer();
   unbindSkipHandlers();
   setSkipHintVisible(false);
+  clearActorTurnModeUi();
   if (skipBtn) skipBtn.hidden = true;
   setCurrentLineProgress(0);
   if (scriptLiveEl) scriptLiveEl.textContent = `Партнер говорит: ${stepToViewModel(step).text.slice(0, 180)}`;
@@ -589,9 +697,14 @@ async function runActorStep(step, seqIdx) {
   beginActorTurn({ seqIdx, speakableText, thresholds });
 
   bindSkipHandlers(seqIdx);
-  setSkipHintVisible(true);
 
-  // MediaRecorder — запись реплики актёра
+  const turnMode = getActorTurnMode(step);
+  const timerSeconds = turnMode === 'timer' ? getTimerSecondsForStep(step) : 0;
+  setActorTurnModeUi(seqIdx, turnMode, timerSeconds);
+  updateSkipHintForMode(turnMode);
+  if (skipBtn) skipBtn.classList.toggle('is-waiting', turnMode === 'key');
+
+  // MediaRecorder — запись реплики актёра нужна во всех режимах, иначе пропадёт дорожка для итога.
   const mimeType = MediaRecorder.isTypeSupported('audio/webm') ? 'audio/webm' : 'audio/mp4';
   try {
     mediaRecorder = new MediaRecorder(micStream, { mimeType });
@@ -600,6 +713,36 @@ async function runActorStep(step, seqIdx) {
   } catch (e) {
     console.error('MediaRecorder failed:', e);
     mediaRecorder = null;
+  }
+
+  if (turnMode === 'key') {
+    persistentSession?.pauseSending();
+    persistentSession?.setHandlers({
+      onPartial: () => {},
+      onFinal: () => {},
+      onEndOfUtterance: () => {},
+      onError: () => {},
+    });
+    return;
+  }
+
+  if (turnMode === 'timer') {
+    persistentSession?.pauseSending();
+    persistentSession?.setHandlers({
+      onPartial: () => {},
+      onFinal: () => {},
+      onEndOfUtterance: () => {},
+      onError: () => {},
+    });
+    startActorTurnTimer(seqIdx, timerSeconds);
+    return;
+  }
+
+  if (!persistentSession) {
+    if (scriptLiveEl) {
+      scriptLiveEl.textContent = '⚠ Распознавание недоступно. Нажмите «Дальше» или пробел.';
+    }
+    return;
   }
 
   persistentSession.setHandlers({
@@ -697,8 +840,10 @@ function finishActorTurn(seqIdx, finishReason = 'manual') {
   emitActorTurnLog(finishReason);
   turnDone = true;
 
+  stopActorTurnTimer();
   unbindSkipHandlers();
   setSkipHintVisible(false);
+  clearActorTurnModeUi();
 
   if (scriptLiveEl) scriptLiveEl.textContent = '✓ Готово';
   setCurrentLineProgress(1);
@@ -734,6 +879,7 @@ function finishRehearsalAndGoToResult() {
   reachGoal('rehearsal_completed');
   logRehearsalEnd({ completed: true, cursor: sequence.length });
   clearMaxDurationWatch();
+  stopActorTurnTimer();
   stopLineProgress();
   persistentSession?.destroy();
   persistentSession = null;
@@ -778,25 +924,30 @@ async function startRecordingSession() {
     return;
   }
 
-  showLoading('Подключение к распознаванию (SpeechKit)…');
-  persistentSession = new PersistentYandexSttSession({
-    stream: micStream,
-    onDebug: (msg) => console.debug('[stt]', msg),
-  });
-  persistentSession.setHandlers({
-    onPartial: () => {},
-    onFinal: () => {},
-    onError: (e) => console.error('SpeechKit (idle):', e),
-  });
-  try {
-    await persistentSession.connect();
-  } catch (e) {
-    showLoading(
-      `Не удалось подключиться к распознаванию: ${e.message}. Проверь сеть и YANDEX_API_KEY в .env, затем обнови страницу.`
-    );
-    return;
+  const needsSpeechKit = sequenceHasAiActorTurns();
+  if (needsSpeechKit) {
+    showLoading('Подключение к распознаванию (SpeechKit)…');
+    persistentSession = new PersistentYandexSttSession({
+      stream: micStream,
+      onDebug: (msg) => console.debug('[stt]', msg),
+    });
+    persistentSession.setHandlers({
+      onPartial: () => {},
+      onFinal: () => {},
+      onError: (e) => console.error('SpeechKit (idle):', e),
+    });
+    try {
+      await persistentSession.connect();
+    } catch (e) {
+      showLoading(
+        `Не удалось подключиться к распознаванию: ${e.message}. Проверь сеть и YANDEX_API_KEY в .env, затем обнови страницу.`
+      );
+      return;
+    }
+    persistentSession.pauseSending();
+  } else {
+    persistentSession = null;
   }
-  persistentSession.pauseSending();
 
   const actorLineCount = sequence.filter((s) => s.type === 'actor').length;
   const eosAlgoMode = resolveEosAlgoMode();

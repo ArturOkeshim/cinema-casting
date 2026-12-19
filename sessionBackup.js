@@ -10,11 +10,13 @@ import {
   SCRIPT_TEXT_KEY,
   REHEARSAL_CURSOR_KEY,
   PARTNER_AUDIO_READY_KEY,
+  ACTOR_TURN_SETTINGS_KEY,
   saveScriptText,
   saveBlocks,
   saveRole,
   saveRehearsalCursor,
   savePartnerAudioReady,
+  saveActorTurnSettings,
   clearAllFlowState,
 } from './flowState.js';
 import { getAllAudioClips, replaceAllAudioClips } from './audioDb.js';
@@ -31,6 +33,7 @@ const FLOW_KEYS = [
   ROLE_KEY,
   REHEARSAL_CURSOR_KEY,
   PARTNER_AUDIO_READY_KEY,
+  ACTOR_TURN_SETTINGS_KEY,
 ];
 
 function isMobileSafari() {
@@ -287,6 +290,19 @@ function applyFlowFromBackup(flow) {
 
   if (typeof flow[PARTNER_AUDIO_READY_KEY] === 'string') {
     savePartnerAudioReady(flow[PARTNER_AUDIO_READY_KEY] === '1' || flow[PARTNER_AUDIO_READY_KEY] === 'true');
+  }
+
+  if (typeof flow[ACTOR_TURN_SETTINGS_KEY] === 'string') {
+    try {
+      const parsed = JSON.parse(flow[ACTOR_TURN_SETTINGS_KEY]);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        saveActorTurnSettings(parsed);
+      } else {
+        saveActorTurnSettings({});
+      }
+    } catch {
+      saveActorTurnSettings({});
+    }
   }
 }
 

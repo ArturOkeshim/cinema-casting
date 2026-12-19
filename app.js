@@ -1,5 +1,5 @@
 import { initStageNav } from "./stageNav.js";
-import { saveBlocks, saveScriptText, loadScriptText, clearRehearsalCursor, saveRole, savePartnerAudioReady } from "./flowState.js";
+import { saveBlocks, saveScriptText, loadScriptText, clearRehearsalCursor, saveRole, savePartnerAudioReady, clearActorTurnSettings } from "./flowState.js";
 import { clearAllSessionAudio } from "./audioDb.js";
 import { reachGoal } from "./analytics.js";
 
@@ -271,6 +271,7 @@ async function processScriptText(sceneText) {
   clearRehearsalCursor();
   savePartnerAudioReady(false);
   saveRole("");
+  clearActorTurnSettings();
   saveBlocks(blocks);
   console.log("Role blocks:", blocks);
   return blocks;

@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="robots" content="noindex, nofollow">
-  <title>Cinema Casting - Подготовка</title>
+  <title>Cinema Casting - Подготовка репетиции</title>
   <style>
     :root {
       font-family: Inter, Segoe UI, Roboto, Arial, sans-serif;
@@ -135,6 +135,78 @@
       color: #d4d4d4;
       line-height: 1.5;
       overflow-wrap: anywhere;
+    }
+
+    .segment.actor-line {
+      border-color: #2f5d4a;
+    }
+
+    .segment.actor-line .line-role {
+      color: #34d399;
+    }
+
+    .actor-turn-settings {
+      padding: 12px 16px 16px;
+      display: grid;
+      gap: 10px;
+    }
+
+    .actor-turn-label {
+      margin: 0;
+      font-size: 14px;
+      color: #a3a3a3;
+    }
+
+    .mode-options {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .mode-option {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 7px 12px;
+      border-radius: 10px;
+      border: 1px solid #5c5c5c;
+      background: #242424;
+      color: #f4f4f4;
+      font-size: 15px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .mode-option.is-selected {
+      border-color: #34d399;
+      color: #34d399;
+    }
+
+    .mode-option input {
+      accent-color: #34d399;
+    }
+
+    .timer-seconds {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      font-size: 15px;
+      color: #d4d4d4;
+    }
+
+    .timer-seconds[hidden] {
+      display: none;
+    }
+
+    .timer-seconds input {
+      width: 88px;
+      padding: 7px 10px;
+      border-radius: 8px;
+      border: 1px solid #5c5c5c;
+      background: #111111;
+      color: #f4f4f4;
+      font-size: 16px;
     }
 
     .inline-annotation {
@@ -269,6 +341,11 @@
         align-items: flex-start;
       }
 
+      .mode-options {
+        flex-direction: column;
+        align-items: stretch;
+      }
+
       .line-role {
         min-width: 0;
       }
@@ -281,8 +358,8 @@
 </head>
 <body>
   <main class="layout">
-    <h1>Подготовка голосов партнёров</h1>
-    <p class="sub">Запиши или загрузи аудио для реплик напарников - они включаются автоматически во время репетиции</p>
+    <h1>Подготовка репетиции</h1>
+    <p class="sub">Запиши или загрузи аудио для реплик напарников. Для своих реплик выбери, как они будут переключаться во время пробы.</p>
     <div id="actorRoleLabel"></div>
     <div class="top-actions">
       <a class="link-btn" href="./blocks.html">← Назад к сцене</a>

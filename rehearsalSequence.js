@@ -23,7 +23,9 @@ export function buildSequence(blocks, role) {
   let partnerLines = [];
   let partnerSegId = 0;
 
-  for (const block of blocks) {
+  // Обычный for, потому что нам нужен номер блока: по нему репетиция найдёт режим переключения.
+  for (let blockIndex = 0; blockIndex < blocks.length; blockIndex += 1) {
+    const block = blocks[blockIndex];
     if (block.role === 'annotation') continue;
 
     if (block.role === role) {
@@ -31,7 +33,7 @@ export function buildSequence(blocks, role) {
         seq.push({ type: 'partner', segId: partnerSegId++, lines: [...partnerLines] });
         partnerLines = [];
       }
-      seq.push({ type: 'actor', line: block });
+      seq.push({ type: 'actor', line: block, blockIndex });
     } else {
       partnerLines.push(block);
     }
@@ -42,4 +44,16 @@ export function buildSequence(blocks, role) {
   }
 
   return seq;
+}
+
+/**
+ * Прикидка времени на реплику: примерно 2 слова в секунду плюс короткая пауза.
+ * Минимум 3 секунды, чтобы короткие реплики не обрывались сразу.
+ */
+export function suggestTimerSeconds(text) {
+  const speakable = extractSpeakable(text);
+  const words = speakable ? speakable.split(' ') : [];
+  const wordCount = words.filter((word) => word.length > 0).length;
+  const suggested = Math.ceil(wordCount / 2) + 1;
+  return Math.max(3, suggested);
 }

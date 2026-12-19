@@ -151,6 +151,10 @@
       display: block;
     }
 
+    .script-line.actor.is-current.mode-key .script-line__progress {
+      display: none;
+    }
+
     .script-line__progress-track {
       display: block;
       position: relative;
@@ -229,6 +233,46 @@
     .script-line.actor.is-current .script-line__actions {
       display: flex;
       justify-content: center;
+    }
+
+    .script-line__mode {
+      display: none;
+      margin-top: 10px;
+      text-align: center;
+      color: #a3a3a3;
+      font-size: 14px;
+      letter-spacing: 0.02em;
+    }
+
+    .script-line.actor.is-current .script-line__mode {
+      display: block;
+    }
+
+    .script-line__mode.is-key {
+      color: #34d399;
+    }
+
+    .script-line__timer {
+      display: none;
+      margin-top: 8px;
+      text-align: center;
+      font-size: clamp(22px, 3vw, 32px);
+      font-weight: 700;
+      color: #f4f4f4;
+    }
+
+    .script-line.actor.is-current .script-line__timer.is-visible {
+      display: block;
+    }
+
+    .btn-skip.is-waiting {
+      box-shadow: 0 0 0 3px #34d399;
+      animation: skip-wait 1.4s ease-in-out infinite;
+    }
+
+    @keyframes skip-wait {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.03); }
     }
 
     .script-line .btn-skip {

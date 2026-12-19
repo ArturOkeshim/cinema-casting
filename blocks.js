@@ -1,5 +1,5 @@
 import { initStageNav } from "./stageNav.js";
-import { loadBlocks, saveBlocks, saveRole, loadRole, clearRehearsalCursor, savePartnerAudioReady } from "./flowState.js";
+import { loadBlocks, saveBlocks, saveRole, loadRole, clearRehearsalCursor, savePartnerAudioReady, clearActorTurnSettings } from "./flowState.js";
 import { clearActorClips, clearPartnerClips } from "./audioDb.js";
 import { reachGoal } from "./analytics.js";
 
@@ -190,6 +190,7 @@ function bindRolePicker() {
     if (prev && prev !== selectedRole) {
       await clearActorClips();
       await clearPartnerClips();
+      clearActorTurnSettings();
     }
     clearRehearsalCursor();
     savePartnerAudioReady(false);

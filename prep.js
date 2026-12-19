@@ -1,6 +1,13 @@
 import { initStageNav } from './stageNav.js';
-import { loadBlocks, loadRole, savePartnerAudioReady } from './flowState.js';
+import {
+  loadBlocks,
+  loadRole,
+  savePartnerAudioReady,
+  getActorTurnSetting,
+  saveActorTurnSetting,
+} from './flowState.js';
 import { storePartnerAudio, clearPartnerClips, getPartnerAudio } from './audioDb.js';
+import { suggestTimerSeconds } from './rehearsalSequence.js';
 
 initStageNav('record');
 
@@ -40,14 +47,6 @@ function readSession() {
   return { blocks: Array.isArray(blocks) ? blocks : [], role };
 }
 
-function extractSpeakableText(text) {
-  return text
-    .replace(/\[\[.*?\]\]/g, "")
-    .replace(/\[(?!\[).*?\]/g, "")
-    .replace(/\s+/g, " ")
-    .trim();
-}
-
 function escapeHtml(str) {
   return str
     .replace(/&/g, "&amp;")
@@ -63,29 +62,49 @@ function renderInlineAnnotations(text) {
   );
 }
 
-// Groups consecutive non-actor dialogue blocks between actor turns into segments.
-function buildSegments(blocks, actorRole) {
-  const segments = [];
-  let currentLines = [];
+/**
+ * Собираем экран подготовки в порядке сцены:
+ * реплика актёра → партнёрский сегмент с записью → снова реплика актёра.
+ * Ремарки пропускаем: их не произносят вслух.
+ */
+function buildPrepItems(blocks, actorRole) {
+  const items = [];
+  let currentPartnerLines = [];
+  let partnerSegId = 0;
 
-  for (const block of blocks) {
+  for (let blockIndex = 0; blockIndex < blocks.length; blockIndex += 1) {
+    const block = blocks[blockIndex];
     if (block.role === "annotation") continue;
 
     if (block.role === actorRole) {
-      if (currentLines.length > 0) {
-        segments.push({ id: segments.length, lines: [...currentLines] });
-        currentLines = [];
+      if (currentPartnerLines.length > 0) {
+        items.push({
+          type: "partner",
+          id: partnerSegId,
+          lines: [...currentPartnerLines],
+        });
+        partnerSegId += 1;
+        currentPartnerLines = [];
       }
+      items.push({ type: "actor", blockIndex, line: block });
     } else {
-      currentLines.push(block);
+      currentPartnerLines.push(block);
     }
   }
 
-  if (currentLines.length > 0) {
-    segments.push({ id: segments.length, lines: [...currentLines] });
+  if (currentPartnerLines.length > 0) {
+    items.push({
+      type: "partner",
+      id: partnerSegId,
+      lines: [...currentPartnerLines],
+    });
   }
 
-  return segments;
+  return items;
+}
+
+function countPartnerSegments(items) {
+  return items.filter((item) => item.type === "partner").length;
 }
 
 function updateProgress(total) {
@@ -209,69 +228,182 @@ function renderRecordControls(segmentId, controlsEl, total) {
   });
 }
 
-function renderSegments(segments) {
-  if (segments.length === 0) {
-    segmentsContainer.innerHTML = `<div class="empty">Для выбранной роли нет партнёрских реплик — все реплики сцены твои.</div>`;
-    proceedBtn.disabled = false;
+function clampTimerSeconds(value) {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return 3;
+  return Math.min(180, Math.max(1, Math.round(n)));
+}
+
+function renderActorTurnSettings(item) {
+  const saved = getActorTurnSetting(item.blockIndex);
+  const suggestedSeconds = suggestTimerSeconds(item.line.text);
+  const timerSeconds = saved.timerSeconds ?? suggestedSeconds;
+  const timerHidden = saved.mode === "timer" ? "" : "hidden";
+
+  return `
+    <div class="actor-turn-settings" data-block-index="${item.blockIndex}">
+      <p class="actor-turn-label">Как переключать эту реплику</p>
+      <div class="mode-options">
+        <label class="mode-option ${saved.mode === "ai" ? "is-selected" : ""}">
+          <input type="radio" name="turn-mode-${item.blockIndex}" value="ai" ${saved.mode === "ai" ? "checked" : ""}>
+          AI
+        </label>
+        <label class="mode-option ${saved.mode === "key" ? "is-selected" : ""}">
+          <input type="radio" name="turn-mode-${item.blockIndex}" value="key" ${saved.mode === "key" ? "checked" : ""}>
+          По нажатию
+        </label>
+        <label class="mode-option ${saved.mode === "timer" ? "is-selected" : ""}">
+          <input type="radio" name="turn-mode-${item.blockIndex}" value="timer" ${saved.mode === "timer" ? "checked" : ""}>
+          Таймер
+        </label>
+      </div>
+      <label class="timer-seconds" ${timerHidden}>
+        Секунд на реплику
+        <input type="number" min="1" max="180" step="1" value="${timerSeconds}" data-timer-input="${item.blockIndex}">
+      </label>
+    </div>
+  `;
+}
+
+function bindActorTurnSettings(container) {
+  const settingsBlocks = container.querySelectorAll(".actor-turn-settings");
+  settingsBlocks.forEach((settingsEl) => {
+    const blockIndex = Number(settingsEl.dataset.blockIndex);
+    const timerWrap = settingsEl.querySelector(".timer-seconds");
+    const timerInput = settingsEl.querySelector("[data-timer-input]");
+
+    settingsEl.querySelectorAll('input[type="radio"]').forEach((radio) => {
+      radio.addEventListener("change", () => {
+        if (!radio.checked) return;
+        settingsEl.querySelectorAll(".mode-option").forEach((option) => {
+          const optionRadio = option.querySelector("input");
+          option.classList.toggle("is-selected", Boolean(optionRadio?.checked));
+        });
+        const mode = radio.value;
+        if (mode === "timer") {
+          timerWrap.hidden = false;
+          // Если актёр ещё не задавал время, подставляем прикидку по длине реплики.
+          if (!timerInput.value) {
+            timerInput.value = String(suggestTimerSecondsFromDom(settingsEl));
+          }
+          saveActorTurnSetting(blockIndex, {
+            mode: "timer",
+            timerSeconds: clampTimerSeconds(timerInput.value),
+          });
+          timerInput.value = String(clampTimerSeconds(timerInput.value));
+          return;
+        }
+
+        timerWrap.hidden = true;
+        saveActorTurnSetting(blockIndex, { mode });
+      });
+    });
+
+    timerInput.addEventListener("change", () => {
+      const seconds = clampTimerSeconds(timerInput.value);
+      timerInput.value = String(seconds);
+      saveActorTurnSetting(blockIndex, { mode: "timer", timerSeconds: seconds });
+    });
+  });
+}
+
+function suggestTimerSecondsFromDom(settingsEl) {
+  const textEl = settingsEl.closest(".segment")?.querySelector(".line-text");
+  return suggestTimerSeconds(textEl?.textContent || "");
+}
+
+function renderPrepItems(items) {
+  const partnerTotal = countPartnerSegments(items);
+
+  if (items.length === 0) {
+    segmentsContainer.innerHTML = `<div class="empty">В сцене нет реплик для выбранной роли.</div>`;
+    proceedBtn.disabled = true;
     progressLabel.textContent = "";
     return;
   }
 
-  updateProgress(segments.length);
+  if (partnerTotal === 0) {
+    proceedBtn.disabled = false;
+    progressLabel.textContent = "Партнёрских реплик нет — можно начинать.";
+  } else {
+    updateProgress(partnerTotal);
+  }
 
-  const html = segments
-    .map(
-      (seg) => `
-      <div class="segment" data-id="${seg.id}">
-        <div class="lines">
-          ${seg.lines
-            .map(
-              (line) => `
-            <div class="line-row">
-              <span class="line-role">${escapeHtml(line.role)}</span>
-              <span class="line-text">${renderInlineAnnotations(line.text)}</span>
+  const html = items
+    .map((item) => {
+      if (item.type === "actor") {
+        return `
+          <div class="segment actor-line" data-block-index="${item.blockIndex}">
+            <div class="lines">
+              <div class="line-row">
+                <span class="line-role">${escapeHtml(item.line.role)}</span>
+                <span class="line-text">${renderInlineAnnotations(item.line.text)}</span>
+              </div>
             </div>
-          `
-            )
-            .join("")}
+            ${renderActorTurnSettings(item)}
+          </div>
+        `;
+      }
+
+      return `
+        <div class="segment" data-id="${item.id}">
+          <div class="segment-header">
+            <span class="segment-number">Реплики партнёра</span>
+            <span class="segment-status pending">Нужна запись</span>
+          </div>
+          <div class="lines">
+            ${item.lines
+              .map(
+                (line) => `
+              <div class="line-row">
+                <span class="line-role">${escapeHtml(line.role)}</span>
+                <span class="line-text">${renderInlineAnnotations(line.text)}</span>
+              </div>
+            `
+              )
+              .join("")}
+          </div>
+          <div class="controls" id="controls-${item.id}"></div>
         </div>
-        <div class="controls" id="controls-${seg.id}"></div>
-      </div>
-    `
-    )
+      `;
+    })
     .join("");
 
   segmentsContainer.innerHTML = html;
+  bindActorTurnSettings(segmentsContainer);
 
-  for (const seg of segments) {
-    const controlsEl = document.getElementById(`controls-${seg.id}`);
-    renderRecordControls(seg.id, controlsEl, segments.length);
+  for (const item of items) {
+    if (item.type !== "partner") continue;
+    const controlsEl = document.getElementById(`controls-${item.id}`);
+    renderRecordControls(item.id, controlsEl, partnerTotal);
   }
 }
 
-async function hydratePartnerAudioFromDb(segments) {
-  if (segments.length === 0) return;
-  for (const seg of segments) {
-    const blob = await getPartnerAudio(seg.id);
+async function hydratePartnerAudioFromDb(items) {
+  const partnerTotal = countPartnerSegments(items);
+  if (partnerTotal === 0) return;
+  for (const item of items) {
+    if (item.type !== "partner") continue;
+    const blob = await getPartnerAudio(item.id);
     if (!blob || blob.size === 0) continue;
-    const controlsEl = document.getElementById(`controls-${seg.id}`);
+    const controlsEl = document.getElementById(`controls-${item.id}`);
     if (!controlsEl) continue;
-    const url = storeAudio(seg.id, blob, 'recorded', segments.length);
-    renderAudioPlayer(seg.id, url, 'recorded', controlsEl, segments.length);
+    const url = storeAudio(item.id, blob, 'recorded', partnerTotal);
+    renderAudioPlayer(item.id, url, 'recorded', controlsEl, partnerTotal);
   }
-  updateProgress(segments.length);
+  updateProgress(partnerTotal);
 }
 
 const { blocks, role } = readSession();
-let segments = [];
+let prepItems = [];
 
 if (!role) {
   segmentsContainer.innerHTML = `<div class="empty">Роль не выбрана. <a href="./blocks.html" style="color:#f4f4f4">Вернись назад</a> и выбери роль.</div>`;
 } else {
   actorRoleLabel.innerHTML = `<span class="actor-role">Ты читаешь за: ${escapeHtml(role)}</span>`;
-  segments = buildSegments(blocks, role);
-  renderSegments(segments);
-  hydratePartnerAudioFromDb(segments).catch((e) => console.error(e));
+  prepItems = buildPrepItems(blocks, role);
+  renderPrepItems(prepItems);
+  hydratePartnerAudioFromDb(prepItems).catch((e) => console.error(e));
 }
 
 proceedBtn.addEventListener('click', async () => {
@@ -287,6 +419,6 @@ proceedBtn.addEventListener('click', async () => {
   } catch (err) {
     console.error(err);
     progressLabel.textContent = 'Ошибка сохранения. Попробуйте снова.';
-    updateProgress(segments.length);
+    updateProgress(countPartnerSegments(prepItems));
   }
 });
